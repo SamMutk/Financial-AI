@@ -1,0 +1,1841 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mutk-G Fin-ai - Kenyan Solopreneur Financial Copilot</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+    />
+    <style>
+      /* Eye Blinking Animation for Live Financial Assistant Avatar */
+      @keyframes eyeBlink {
+        0%,
+        90%,
+        100% {
+          transform: scaleY(1);
+        }
+        95% {
+          transform: scaleY(0.1);
+        }
+      }
+
+      .animate-eye-blink {
+        animation: eyeBlink 3.5s infinite;
+        transform-origin: center;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          scroll-behavior: auto !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
+
+      @media (max-width: 640px) {
+        #user-nav-profile {
+          max-width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body class="bg-slate-950 text-slate-100 font-sans min-h-screen">
+    <!-- Top Navbar -->
+    <nav
+      class="border-b border-slate-800/80 bg-slate-900/90 backdrop-blur-md sticky top-0 z-40 px-3 sm:px-6 py-3.5 flex flex-wrap justify-between items-center gap-x-3 gap-y-2 shadow-lg"
+    >
+      <!-- Brand Logo -->
+      <div
+        class="flex items-center gap-2 sm:gap-3 cursor-pointer shrink-0"
+        onclick="showView('landing')"
+      >
+        <div
+          class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-white shadow-lg shadow-indigo-500/30 border border-indigo-400/30"
+        >
+          <i class="fa-solid fa-brain text-lg"></i>
+        </div>
+        <span class="text-lg sm:text-xl font-extrabold text-white tracking-tight"
+          >Mutk-G <span class="text-indigo-400">Fin-ai</span></span
+        >
+      </div>
+
+      <!-- Auth Action Buttons (Logged Out) -->
+      <div id="auth-nav-buttons" class="flex items-center gap-1 sm:gap-3">
+        <button
+          onclick="showAuthModal('login')"
+          class="px-2 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition"
+        >
+          Log In
+        </button>
+        <button
+          onclick="showAuthModal('register')"
+          class="px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl shadow-lg shadow-indigo-600/20 transition"
+        >
+          Get Started
+        </button>
+      </div>
+
+      <!-- User Nav Profile & Primary Actions (Logged In) -->
+      <div id="user-nav-profile" class="hidden flex flex-wrap justify-end items-center gap-1.5 sm:gap-3">
+        <!-- User Profile Pill -->
+        <div
+          class="flex items-center gap-2 bg-slate-800/80 border border-slate-700/60 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-200"
+        >
+          <div
+            id="user-avatar-badge"
+            class="w-6 h-6 rounded-lg bg-indigo-600 text-white font-bold flex items-center justify-center text-[11px] shadow-sm"
+          >
+            S
+          </div>
+          <span id="user-display-name" class="hidden sm:inline">Sam</span>
+        </div>
+
+        <!-- Secondary CTA: Import Statement -->
+        <button
+          onclick="openCsvModal()"
+          aria-label="Import statement"
+          title="Import statement"
+          class="px-3.5 py-2 text-xs font-semibold text-slate-300 bg-slate-800/60 hover:bg-slate-800 border border-slate-700/80 hover:text-white rounded-xl transition flex items-center gap-1.5 shadow-sm"
+        >
+          <i class="fa-solid fa-file-import text-indigo-400"></i><span class="hidden sm:inline">Import Statement</span>
+        </button>
+
+        <!-- Primary CTA: Add Record -->
+        <button
+          onclick="openDataModal()"
+          class="px-3 sm:px-4 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl transition shadow-lg shadow-emerald-600/25 flex items-center gap-1.5"
+        >
+          <i class="fa-solid fa-plus text-xs"></i> Add Record
+        </button>
+
+        <button
+          type="button"
+          id="privacy-settings-button"
+          onclick="openPrivacyModal()"
+          aria-label="Privacy and data settings"
+          title="Privacy and data settings"
+          class="px-3 py-2 text-xs font-medium bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800 rounded-xl transition"
+        >
+          <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+        </button>
+
+        <!-- Logout -->
+        <button
+          onclick="logout()"
+          title="Logout"
+          class="px-3 py-2 text-xs font-medium bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800 rounded-xl transition"
+        >
+          <i class="fa-solid fa-right-from-bracket"></i>
+        </button>
+      </div>
+    </nav>
+
+    <!-- VIEW 1: LANDING PAGE WITH STYLED 3D BACKDROP -->
+    <section
+      id="view-landing"
+      class="relative max-w-5xl mx-auto px-6 py-20 text-center space-y-8 min-h-[500px] flex flex-col justify-center items-center"
+    >
+      <!-- Dedicated 3D Canvas Background -->
+      <div
+        class="absolute inset-0 w-full h-full pointer-events-none z-0 overflow-hidden rounded-3xl"
+      >
+        <canvas
+          id="landing-3d-canvas"
+          class="w-full h-full opacity-40"
+        ></canvas>
+      </div>
+
+      <!-- Foreground Content -->
+      <div class="relative z-10 space-y-8">
+        <div
+          class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-sm font-medium"
+        >
+          <i class="fa-solid fa-shield-halved"></i> Bank-Grade Privacy-First
+          Engine for Kenyan Solopreneurs
+        </div>
+        <h1 class="text-5xl font-extrabold text-white leading-tight">
+          Know Where Your Money Goes & Where You Are Heading in
+          <span class="text-indigo-400">KSh</span>
+        </h1>
+        <p class="text-slate-300 text-lg max-w-2xl mx-auto">
+          Automate cash flow tracking across M-Pesa, Banks & Cash pools. Get
+          estimates on your money safety duration, real-time "What-If"
+          calculations, and actionable advice.
+        </p>
+        <div class="flex justify-center gap-4 pt-4">
+          <button
+            onclick="showAuthModal('register')"
+            class="px-8 py-4 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-2xl shadow-xl text-lg transition"
+          >
+            Start Onboarding
+          </button>
+          <button
+            onclick="showAuthModal('login')"
+            class="px-8 py-4 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded-2xl text-lg transition"
+          >
+            Log In to Dashboard
+          </button>
+        </div>
+        <button
+          type="button"
+          onclick="startDemoMode()"
+          class="mx-auto inline-flex items-center gap-2 rounded-xl border border-slate-700 px-5 py-3 text-sm font-semibold text-slate-300 transition hover:border-indigo-400 hover:text-white"
+        >
+          <i class="fa-solid fa-eye text-indigo-400"></i>
+          Explore sample dashboard
+        </button>
+        <p class="text-xs text-slate-500">
+          No account needed. Demo figures are sample data and are never saved.
+        </p>
+      </div>
+    </section>
+
+    <!-- VIEW 2: ONBOARDING WIZARD -->
+    <section
+      id="view-onboarding"
+      class="hidden max-w-3xl mx-auto px-6 py-10 space-y-8"
+    >
+      <div
+        class="flex justify-between items-center border-b border-slate-800 pb-4"
+      >
+        <div class="text-xs font-bold text-indigo-400 uppercase tracking-wider">
+          Quick setup · Add more details later
+        </div>
+        <div class="flex gap-2">
+          <span id="dot-1" class="w-8 h-2 rounded-full bg-indigo-600"></span>
+          <span id="dot-2" class="w-8 h-2 rounded-full bg-slate-800"></span>
+          <span id="dot-3" class="w-8 h-2 rounded-full bg-slate-800"></span>
+        </div>
+      </div>
+
+      <!-- STAGE 1 -->
+      <div id="onboard-stage-1" class="space-y-6">
+        <h2 class="text-2xl font-bold text-white">
+          Step 1 — What are you working toward?
+        </h2>
+        <p class="text-sm text-slate-400">
+          Choose a few preferences to tailor your dashboard. You can change
+          these later.
+        </p>
+        <form id="form-stage-1" class="space-y-4">
+          <div>
+            <label
+              class="block text-xs font-semibold text-slate-400 uppercase mb-1"
+              >Account Scope</label
+            >
+            <select
+              id="ob-account-type"
+              class="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 text-sm text-white"
+            >
+              <option value="both">Both Personal & Small Business</option>
+              <option value="business">Business Operations Only</option>
+              <option value="personal">Personal Household Only</option>
+            </select>
+          </div>
+          <div>
+            <label
+              class="block text-xs font-semibold text-slate-400 uppercase mb-1"
+              >Income Pattern</label
+            >
+            <select
+              id="ob-income-stability"
+              class="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 text-sm text-white"
+            >
+              <option value="irregular">
+                Irregular / Freelance Client Pay
+              </option>
+              <option value="variable">Variable Month to Month</option>
+              <option value="seasonal">Seasonal Business Inflows</option>
+              <option value="stable">Stable Monthly Inflows</option>
+            </select>
+          </div>
+          <div>
+            <label
+              class="block text-xs font-semibold text-slate-400 uppercase mb-1"
+              for="ob-employment-type"
+              >Work Type</label
+            >
+            <select
+              id="ob-employment-type"
+              class="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 text-sm text-white"
+            >
+              <option value="freelancer">Freelancer</option>
+              <option value="self_employed">Self-employed</option>
+              <option value="small_business">Small business owner</option>
+              <option value="employed">Employed</option>
+            </select>
+          </div>
+          <div>
+            <label
+              class="block text-xs font-semibold text-slate-400 uppercase mb-1"
+              >Primary Goal for Mutk-G Fin-ai</label
+            >
+            <select
+              id="ob-primary-goal"
+              class="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 text-sm text-white"
+            >
+              <option value="stop_running_out_of_money">
+                Stop Running Out of Money (Buffer Safety)
+              </option>
+              <option value="improve_cash_flow">
+                Improve Business Cash Flow & Runway
+              </option>
+              <option value="pay_off_debt">Pay Off High-Interest Debt</option>
+              <option value="build_savings">Build Emergency Reserve</option>
+            </select>
+          </div>
+          <div>
+            <label
+              class="block text-xs font-semibold text-slate-400 uppercase mb-1"
+              for="ob-explanation-style"
+              >Guidance Style</label
+            >
+            <select
+              id="ob-explanation-style"
+              class="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 text-sm text-white"
+            >
+              <option value="simple">Plain and concise</option>
+              <option value="detailed">Detailed reasoning</option>
+              <option value="numbers">Numbers and calculations</option>
+            </select>
+          </div>
+          <button
+            type="submit"
+            class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-xl transition"
+          >
+            Continue to Stage 2 →
+          </button>
+          <p id="form-stage-1-feedback" class="text-sm" aria-live="polite"></p>
+        </form>
+      </div>
+
+      <!-- STAGE 2 -->
+      <div id="onboard-stage-2" class="hidden space-y-6">
+        <div>
+          <h2 class="text-2xl font-bold text-white">Step 2 — Cash available</h2>
+          <p class="mt-2 text-sm text-slate-400">
+            Add one balance to get a useful starting forecast. You can also
+            explore the dashboard first and add it later.
+          </p>
+        </div>
+        <form id="form-stage-2" class="space-y-4">
+          <div>
+            <label
+              class="block text-xs font-semibold text-slate-400 uppercase mb-1"
+              >Wallet / Pool Category</label
+            >
+            <select
+              id="ob-acc-cat"
+              class="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 text-sm text-white"
+            >
+              <option value="mpesa">Mobile Money (M-Pesa Wallet)</option>
+              <option value="bank">Primary Bank Account</option>
+              <option value="cash">Physical Cash Reserve</option>
+            </select>
+          </div>
+          <div>
+            <label
+              class="block text-xs font-semibold text-slate-400 uppercase mb-1"
+              >Current Balance (KSh)</label
+            >
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              id="ob-acc-balance"
+              placeholder="10000.00"
+              class="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 text-sm text-white"
+            />
+          </div>
+          <button
+            type="submit"
+            class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 rounded-xl transition"
+          >
+            Save Balance & Continue →
+          </button>
+          <button
+            type="button"
+            onclick="skipCashSetup()"
+            class="w-full rounded-xl border border-slate-700 py-3 text-sm font-semibold text-slate-300 transition hover:bg-slate-800"
+          >
+            Skip for now
+          </button>
+          <p id="form-stage-2-feedback" class="text-sm" aria-live="polite"></p>
+        </form>
+      </div>
+
+      <!-- STAGE 3 -->
+      <div id="onboard-stage-3" class="hidden space-y-6">
+        <h2 class="text-2xl font-bold text-white">
+          Optional — Add income or an expense
+        </h2>
+        <p class="text-sm text-slate-400">
+          Choose how often this cash flow happens. One-off irregular payments
+          are included only in forecasts that reach their expected date.
+        </p>
+        <form id="form-stage-3" class="space-y-4">
+          <div>
+            <label
+              class="block text-xs font-semibold text-slate-400 uppercase mb-1"
+              >Flow Label</label
+            >
+            <input
+              type="text"
+              id="ob-ob-name"
+              placeholder="Rent or Retainer"
+              class="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 text-sm text-white"
+              required
+              required
+            />
+          </div>
+          <div>
+            <label
+              class="block text-xs font-semibold text-slate-400 uppercase mb-1"
+              >Direction</label
+            >
+            <select
+              id="ob-ob-type"
+              class="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 text-sm text-white"
+            >
+              <option value="expense">Expense (Outflow)</option>
+              <option value="income">Income (Inflow)</option>
+            </select>
+          </div>
+          <div>
+            <label
+              class="block text-xs font-semibold text-slate-400 uppercase mb-1"
+              >Amount (KSh)</label
+            >
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              id="ob-ob-amount"
+              placeholder="5000.00"
+              class="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 text-sm text-white"
+              required
+            />
+          </div>
+          <div>
+            <label
+              class="block text-xs font-semibold text-slate-400 uppercase mb-1"
+              for="ob-ob-frequency"
+              >Frequency</label
+            >
+            <select
+              id="ob-ob-frequency"
+              onchange="updateExpectedDateRequirement('ob-ob-frequency', 'ob-ob-expected-date')"
+              class="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 text-sm text-white"
+            >
+              <option value="monthly">Monthly</option>
+              <option value="weekly">Weekly</option>
+              <option value="quarterly">Quarterly</option>
+              <option value="yearly">Yearly</option>
+              <option value="irregular">One-off / irregular</option>
+            </select>
+          </div>
+          <div>
+            <label
+              class="block text-xs font-semibold text-slate-400 uppercase mb-1"
+              for="ob-ob-expected-date"
+              >Next expected date <span id="ob-ob-date-required" class="hidden text-amber-300">(required for one-off)</span></label
+            >
+            <input
+              type="date"
+              id="ob-ob-expected-date"
+              class="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 text-sm text-white"
+            />
+            <p class="mt-1 text-xs text-slate-500">
+              Set the next occurrence date for recurring flows. It anchors their schedule. One-off dates are required.
+            </p>
+          </div>
+          <button
+            type="submit"
+            class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-xl transition"
+          >
+            Generate Dashboard →
+          </button>
+          <button
+            type="button"
+            onclick="finishOnboardingWithoutFlow()"
+            class="w-full rounded-xl border border-slate-700 py-3 text-sm font-semibold text-slate-300 transition hover:bg-slate-800"
+          >
+            Skip and explore dashboard
+          </button>
+          <p id="form-stage-3-feedback" class="text-sm" aria-live="polite"></p>
+        </form>
+      </div>
+    </section>
+
+    <!-- VIEW 3: MAIN DASHBOARD (RESPONSIVE FLEX-SQUEEZE CONTAINER) -->
+    <section
+      id="view-dashboard"
+      class="hidden w-full max-w-full px-4 sm:px-6 py-6 transition-all duration-300 overflow-x-hidden"
+    >
+      <!-- Main Grid Wrapper: min-w-0 prevents child elements from causing horizontal overflow -->
+      <div
+        id="dashboard-grid-wrapper"
+        class="w-full grid grid-cols-1 gap-6 transition-all duration-300"
+      >
+        <!-- Left Column: All Dashboard Contents (Squeezes smoothly within current window) -->
+        <div class="space-y-6 min-w-0 overflow-hidden">
+          <div
+            id="dashboard-demo-banner"
+            class="hidden items-center justify-between gap-4 rounded-xl border border-indigo-500/30 bg-indigo-950/40 p-4 text-sm text-indigo-100"
+            role="status"
+          >
+            <p>
+              <strong>Demo mode:</strong> These sample figures are for
+              illustration only and are not saved.
+            </p>
+            <button
+              type="button"
+              onclick="exitDemoMode()"
+              class="shrink-0 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+            >
+              Create an account
+            </button>
+          </div>
+
+          <div
+            id="dashboard-loading"
+            class="hidden rounded-xl border border-indigo-500/20 bg-indigo-950/20 p-3 text-sm text-indigo-200"
+            role="status"
+            aria-live="polite"
+          >
+            <i class="fa-solid fa-circle-notch fa-spin mr-2" aria-hidden="true"></i>
+            Refreshing your financial snapshot…
+          </div>
+
+          <div
+            id="dashboard-load-error"
+            class="hidden rounded-xl border border-red-500/40 bg-red-950/40 p-4 text-sm text-red-200"
+            role="alert"
+          >
+            <p>We couldn't load your financial dashboard.</p>
+            <button
+              type="button"
+              onclick="loadDashboardData()"
+              class="mt-2 font-semibold text-red-100 underline underline-offset-2"
+            >
+              Try again
+            </button>
+          </div>
+
+          <div
+            id="dashboard-empty-state"
+            class="hidden rounded-xl border border-slate-700 bg-slate-900/80 p-5"
+            role="status"
+          >
+            <h3 class="font-semibold text-white">Start with the basics</h3>
+            <p class="mt-1 text-sm text-slate-300">
+              Add a cash balance and one recurring income or bill to get your
+              first useful forecast. You can add either one now.
+            </p>
+            <button
+              type="button"
+              onclick="openDataModal()"
+              class="mt-3 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
+            >
+              Add financial information
+            </button>
+          </div>
+
+          <!-- Fact & Health Cards -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div
+              class="bg-slate-900/90 border border-slate-800 p-5 rounded-2xl backdrop-blur-md shadow-xl"
+            >
+              <p
+                class="text-xs font-semibold text-slate-400 uppercase tracking-wider"
+              >
+                Available Cash (M-Pesa + Bank + Cash)
+              </p>
+              <h3
+                class="text-2xl font-bold mt-2 text-emerald-400"
+                id="card-liquid"
+                title="The total balance across cash, M-Pesa, and bank pools you entered."
+              >
+                KSh 0.00
+              </h3>
+              <p class="text-[11px] text-slate-500 mt-1">
+                Total money ready to use right now
+              </p>
+              <details class="mt-2 text-[11px] text-slate-400">
+                <summary class="w-fit cursor-pointer text-indigo-300">What counts as cash?</summary>
+                <p class="mt-1">The balances you entered for M-Pesa, bank, and physical cash. Debts are not included.</p>
+              </details>
+            </div>
+
+            <div
+              class="bg-slate-900/90 border border-slate-800 p-5 rounded-2xl backdrop-blur-md shadow-xl"
+            >
+              <p
+                class="text-xs font-semibold text-slate-400 uppercase tracking-wider"
+              >
+                Monthly Shortfall / Surplus
+              </p>
+              <h3
+                class="text-2xl font-bold mt-2 text-indigo-400"
+                id="card-burn"
+                title="Monthly recurring expenses plus debt payments minus recurring income."
+              >
+                KSh 0.00/mo
+              </h3>
+              <p class="text-[11px] text-slate-500 mt-1">
+                Net monthly cash-flow position
+              </p>
+              <p id="monthly-flow-breakdown" class="text-[11px] text-slate-400 mt-1">
+                Income, recurring expenses, and debt payments
+              </p>
+              <details class="mt-2 text-[11px] text-slate-400">
+                <summary class="w-fit cursor-pointer text-indigo-300">How is this calculated?</summary>
+                <p class="mt-1">Recurring expenses plus debt payments minus recurring income. A positive amount is a shortfall; a negative amount is a surplus. It is not total transaction spending.</p>
+              </details>
+            </div>
+
+            <div
+              class="bg-slate-900/90 border border-slate-800 p-5 rounded-2xl backdrop-blur-md shadow-xl relative overflow-hidden"
+            >
+              <p
+                class="text-xs font-semibold text-slate-400 uppercase tracking-wider"
+              >
+                Money Safety Duration
+              </p>
+              <div
+                id="runway-gauge-badge"
+                class="mt-2 inline-block px-3 py-1 rounded-full text-xs font-bold bg-slate-800 text-slate-300"
+              >
+                Calculating...
+              </div>
+              <h3
+                class="text-2xl font-bold mt-1 text-amber-400"
+                id="card-runway"
+                title="Estimated months your cash can cover a monthly shortfall at the current rate."
+              >
+                --
+              </h3>
+              <p class="text-[11px] text-slate-500 mt-1">
+                Estimated months at your current cash-flow rate
+              </p>
+              <details class="mt-2 text-[11px] text-slate-400">
+                <summary class="w-fit cursor-pointer text-indigo-300">What is runway?</summary>
+                <p class="mt-1">Available cash divided by the monthly shortfall. It is an estimate, not a guarantee.</p>
+              </details>
+            </div>
+
+            <div
+              class="bg-slate-900/90 border border-emerald-500/30 p-5 rounded-2xl backdrop-blur-md shadow-xl"
+            >
+              <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                Estimated Safe to Spend
+              </p>
+              <h3
+                class="text-2xl font-bold mt-2 text-emerald-400"
+                id="card-safe-to-spend"
+                aria-live="polite"
+              >
+                Calculating...
+              </h3>
+              <p id="safe-to-spend-note" class="text-[11px] text-slate-500 mt-1">
+                Checking your recorded cash flow.
+              </p>
+              <details class="mt-2 text-[11px] text-slate-400">
+                <summary class="w-fit cursor-pointer text-indigo-300">
+                  How is this estimated?
+                </summary>
+                <p class="mt-1">
+                  It protects one month of recorded expenses and uses the lower
+                  of your cash today or the 30-day projected balance. Unrecorded
+                  spending and timing changes are not included.
+                </p>
+              </details>
+            </div>
+          </div>
+
+          <section
+            id="financial-records-section"
+            class="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 shadow-xl"
+          >
+            <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-white">Your financial records</h3>
+                <p class="mt-1 text-xs text-slate-400">
+                  Edit or remove records to keep your forecast accurate.
+                </p>
+              </div>
+              <button
+                type="button"
+                onclick="openDataModal()"
+                class="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+              >
+                <i class="fa-solid fa-plus mr-1" aria-hidden="true"></i> Add record
+              </button>
+            </div>
+            <div id="financial-record-lists" class="grid gap-4 xl:grid-cols-2"></div>
+          </section>
+
+          <!-- Decision Sandbox Calculator -->
+          <div
+            id="simulator-card-container"
+            class="bg-slate-900/90 border border-amber-500/40 rounded-2xl p-5 shadow-xl space-y-5 backdrop-blur-md transition-all duration-300"
+          >
+            <div
+              class="flex justify-between items-center border-b border-slate-800 pb-3"
+            >
+              <div>
+                <h4
+                  class="text-xs font-bold text-amber-400 uppercase tracking-wider flex items-center gap-2"
+                >
+                  <i class="fa-solid fa-calculator"></i> "What-If" Money
+                  Calculator
+                </h4>
+                <p class="text-[11px] text-slate-400 mt-0.5">
+                  Test future decisions safely without changing your actual
+                  records.
+                </p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button
+                  onclick="speakSimulationResult()"
+                  title="Listen to summary"
+                  class="text-xs text-indigo-300 hover:text-white flex items-center gap-1.5 bg-indigo-950/80 border border-indigo-500/30 px-3 py-1 rounded-lg transition"
+                >
+                  <i class="fa-solid fa-volume-high text-indigo-400"></i> Read
+                  Aloud
+                </button>
+                <button
+                  onclick="resetSimulator()"
+                  class="text-xs text-slate-400 hover:text-white flex items-center gap-1 bg-slate-800 hover:bg-slate-700 px-2.5 py-1 rounded-lg transition"
+                >
+                  <i class="fa-solid fa-rotate-left"></i> Reset
+                </button>
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <span
+                class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider"
+                >Quick Examples:</span
+              >
+              <div class="flex flex-wrap gap-2">
+                <button
+                  onclick="applyPreset(15000, 0, 0)"
+                  class="px-2.5 py-1 text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg border border-slate-700 transition"
+                >
+                  💻 Buy Stock (15k)
+                </button>
+                <button
+                  onclick="applyPreset(0, 20, 0)"
+                  class="px-2.5 py-1 text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg border border-slate-700 transition"
+                >
+                  ✂️ Cut Bills 20%
+                </button>
+                <button
+                  onclick="applyPreset(0, 0, 10000)"
+                  class="px-2.5 py-1 text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg border border-slate-700 transition"
+                >
+                  🚀 New Client (+10k)
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+              <div
+                class="bg-slate-950/60 p-3 rounded-xl border border-slate-800 space-y-2"
+              >
+                <div
+                  class="flex justify-between items-center text-xs font-semibold"
+                >
+                  <span class="text-slate-300 truncate">1. Buy today:</span>
+                  <span
+                    class="text-amber-400 font-bold shrink-0"
+                    id="sim-purchase-val"
+                    >KSh 0</span
+                  >
+                </div>
+                <input
+                  type="range"
+                  id="slider-purchase"
+                  min="0"
+                  max="100000"
+                  step="1000"
+                  value="0"
+                  class="w-full accent-amber-500 cursor-pointer"
+                  oninput="updateScenarioSimulation()"
+                />
+              </div>
+
+              <div
+                class="bg-slate-950/60 p-3 rounded-xl border border-slate-800 space-y-2"
+              >
+                <div
+                  class="flex justify-between items-center text-xs font-semibold"
+                >
+                  <span class="text-slate-300 truncate"
+                    >2. Reduce bills by:</span
+                  >
+                  <span
+                    class="text-emerald-400 font-bold shrink-0"
+                    id="sim-cut-val"
+                    >0%</span
+                  >
+                </div>
+                <input
+                  type="range"
+                  id="slider-cut"
+                  min="0"
+                  max="50"
+                  step="5"
+                  value="0"
+                  class="w-full accent-emerald-500 cursor-pointer"
+                  oninput="updateScenarioSimulation()"
+                />
+              </div>
+
+              <div
+                class="bg-slate-950/60 p-3 rounded-xl border border-slate-800 space-y-2"
+              >
+                <div
+                  class="flex justify-between items-center text-xs font-semibold"
+                >
+                  <span class="text-slate-300 truncate"
+                    >3. Extra monthly income:</span
+                  >
+                  <span
+                    class="text-indigo-400 font-bold shrink-0"
+                    id="sim-inflow-val"
+                    >KSh 0/mo</span
+                  >
+                </div>
+                <input
+                  type="range"
+                  id="slider-inflow"
+                  min="0"
+                  max="50000"
+                  step="2500"
+                  value="0"
+                  class="w-full accent-indigo-500 cursor-pointer"
+                  oninput="updateScenarioSimulation()"
+                />
+              </div>
+            </div>
+
+            <p
+              id="sim-purchase-assessment"
+              class="rounded-xl border border-slate-700 bg-slate-950/60 p-3 text-xs text-slate-300"
+              role="status"
+              aria-live="polite"
+            >
+              Add cash and recurring expense records to check a purchase against
+              your reserve.
+            </p>
+
+            <div
+              id="sim-narrative-box"
+              class="p-3.5 rounded-xl bg-amber-950/30 border border-amber-500/30 text-amber-200 text-xs flex items-center justify-between gap-3"
+            >
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div
+                  class="w-7 h-7 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0"
+                >
+                  <i class="fa-solid fa-comment-dots text-xs"></i>
+                </div>
+                <div class="min-w-0">
+                  <span
+                    class="font-bold block text-white truncate"
+                    id="sim-status-title"
+                    >Standard Overview</span
+                  >
+                  <span
+                    id="sim-status-text"
+                    class="text-slate-300 truncate block text-[11px]"
+                    >Move sliders above to preview.</span
+                  >
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <span
+                  class="text-[9px] uppercase text-slate-400 block font-semibold"
+                  >New Safety</span
+                >
+                <span
+                  class="text-base font-extrabold text-amber-400"
+                  id="sim-runway-out"
+                  >2.0 Mos</span
+                >
+              </div>
+            </div>
+          </div>
+
+          <!-- Cash-flow Calendar -->
+          <section
+            id="cash-flow-calendar"
+            class="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 shadow-xl sm:p-5"
+            aria-labelledby="cash-flow-calendar-title"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+              <div>
+                <h3 id="cash-flow-calendar-title" class="text-sm font-bold uppercase tracking-wider text-indigo-300">
+                  <i class="fa-solid fa-calendar-days mr-1" aria-hidden="true"></i>
+                  Cash-flow calendar
+                </h3>
+                <p id="cash-flow-calendar-range" class="mt-1 text-[11px] text-slate-400">
+                  Expected events across the next 90 days
+                </p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  id="calendar-previous-month"
+                  onclick="changeCashFlowCalendarMonth(-1)"
+                  class="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+                  aria-label="Previous calendar month"
+                >
+                  <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+                </button>
+                <span id="cash-flow-calendar-month" class="min-w-28 text-center text-xs font-semibold text-white"></span>
+                <button
+                  type="button"
+                  id="calendar-next-month"
+                  onclick="changeCashFlowCalendarMonth(1)"
+                  class="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+                  aria-label="Next calendar month"
+                >
+                  <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                </button>
+              </div>
+            </div>
+            <div class="mt-3 grid grid-cols-3 gap-2">
+              <div class="rounded-lg bg-slate-950/70 p-2.5">
+                <p class="text-[10px] uppercase text-slate-500">Expected in · 30 days</p>
+                <p id="calendar-inflow-total" class="mt-1 text-xs font-bold text-emerald-300">KSh 0.00</p>
+              </div>
+              <div class="rounded-lg bg-slate-950/70 p-2.5">
+                <p class="text-[10px] uppercase text-slate-500">Expected out · 30 days</p>
+                <p id="calendar-outflow-total" class="mt-1 text-xs font-bold text-rose-300">KSh 0.00</p>
+              </div>
+              <div class="rounded-lg bg-slate-950/70 p-2.5">
+                <p class="text-[10px] uppercase text-slate-500">Scheduled net · 30 days</p>
+                <p id="calendar-net-total" class="mt-1 text-xs font-bold text-white">KSh 0.00</p>
+              </div>
+            </div>
+            <p class="mt-2 text-[10px] leading-relaxed text-slate-500">
+              Estimates use dates and frequencies you entered. Expected client payments are not guaranteed; add or update dates to keep this calendar useful.
+            </p>
+            <div class="mt-3 grid grid-cols-7 gap-1 text-center text-[10px]">
+              <span class="py-1 text-slate-500">Mon</span>
+              <span class="py-1 text-slate-500">Tue</span>
+              <span class="py-1 text-slate-500">Wed</span>
+              <span class="py-1 text-slate-500">Thu</span>
+              <span class="py-1 text-slate-500">Fri</span>
+              <span class="py-1 text-slate-500">Sat</span>
+              <span class="py-1 text-slate-500">Sun</span>
+            </div>
+            <div id="cash-flow-calendar-grid" class="grid grid-cols-7 gap-1" role="grid" aria-label="Scheduled cash-flow events by day"></div>
+            <div class="mt-3 border-t border-slate-800 pt-3">
+              <h4 id="cash-flow-selected-date" class="text-xs font-semibold text-slate-200"></h4>
+              <ul id="cash-flow-selected-events" class="mt-2 space-y-1.5 text-xs" aria-live="polite"></ul>
+            </div>
+          </section>
+
+          <!-- Chart Card -->
+          <div
+            class="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-3 min-w-0"
+          >
+            <div
+              class="flex justify-between items-center border-b border-slate-800/80 pb-2.5"
+            >
+              <h4
+                class="text-xs font-bold text-indigo-400 uppercase tracking-wider"
+              >
+                <i class="fa-solid fa-chart-line mr-1"></i> Cash Flow Projection
+              </h4>
+              <span class="text-[11px] text-slate-400"
+                >Recurring flows plus dated one-offs</span
+              >
+            </div>
+            <div class="relative h-60 w-full min-w-0">
+              <canvas id="cashFlowChart"></canvas>
+            </div>
+          </div>
+
+          <div
+            id="data-quality-warnings"
+            class="hidden rounded-xl border border-amber-500/30 bg-amber-950/30 p-4 text-xs text-amber-200"
+            role="status"
+          ></div>
+
+          <!-- AI Diagnostic Card -->
+          <div
+            class="bg-slate-900/80 border border-indigo-500/30 rounded-2xl p-5 space-y-4 shadow-xl"
+          >
+            <div
+              class="flex justify-between items-center border-b border-slate-800/80 pb-2.5"
+            >
+              <div
+                class="flex items-center gap-2 text-indigo-400 text-xs font-bold uppercase"
+              >
+                <i class="fa-solid fa-sparkles"></i> AI Partner Analysis
+              </div>
+              <span
+                id="confidence-badge"
+                class="text-[10px] px-2.5 py-0.5 bg-indigo-950 text-indigo-300 rounded-full border border-indigo-500/30"
+                >Data Confidence: 100%</span
+              >
+              <details class="text-xs text-slate-400">
+                <summary class="w-fit cursor-pointer text-indigo-300 hover:text-indigo-200">
+                  How are these estimates made?
+                </summary>
+                <p class="mt-2 leading-relaxed">
+                  Cash is based on balances you entered. Monthly income,
+                  expenses, and debt payments drive the forecast. Confidence
+                  notes explain when limited history or manual balances may
+                  affect accuracy.
+                </p>
+              </details>
+            </div>
+            <div class="space-y-1">
+              <h4
+                class="text-[11px] font-bold text-slate-400 uppercase tracking-wider"
+              >
+                1. Where does my money go?
+              </h4>
+              <p id="ai-where-goes" class="text-slate-200 text-xs">
+                Analyzing ledgers...
+              </p>
+            </div>
+            <div class="space-y-1 border-t border-slate-800/80 pt-3">
+              <h4
+                class="text-[11px] font-bold text-slate-400 uppercase tracking-wider"
+              >
+                2. Where am I heading?
+              </h4>
+              <p id="ai-where-heading" class="text-slate-200 text-xs">
+                Computing forecast...
+              </p>
+            </div>
+            <div class="space-y-1.5 border-t border-slate-800/80 pt-3">
+              <h4
+                class="text-[11px] font-bold text-indigo-400 uppercase tracking-wider"
+              >
+                3. What should I do next?
+              </h4>
+              <div
+                id="ai-action-box"
+                class="p-3 rounded-xl bg-indigo-950/40 border border-indigo-500/30 text-indigo-200 text-xs font-medium"
+              >
+                Loading action plan...
+              </div>
+            </div>
+            <details
+              id="ai-rationale"
+              class="hidden border-t border-slate-800/80 pt-3 text-xs text-slate-400"
+            >
+              <summary class="w-fit cursor-pointer text-indigo-300 hover:text-indigo-200">
+                Why this suggested action?
+              </summary>
+              <p class="mt-2 text-amber-200">
+                AI-generated rationale. Compare it with the recorded facts and assumptions below.
+              </p>
+              <dl class="mt-2 space-y-2">
+                <div>
+                  <dt class="font-semibold text-slate-200">Focus</dt>
+                  <dd id="ai-rationale-item"></dd>
+                </div>
+                <div>
+                  <dt class="font-semibold text-slate-200">Data cited</dt>
+                  <dd id="ai-rationale-current"></dd>
+                </div>
+                <div>
+                  <dt class="font-semibold text-slate-200">Suggested change</dt>
+                  <dd id="ai-rationale-change"></dd>
+                </div>
+                <div>
+                  <dt class="font-semibold text-slate-200">Reason given</dt>
+                  <dd id="ai-rationale-reasoning"></dd>
+                </div>
+              </dl>
+            </details>
+            <details
+              id="financial-basis"
+              class="border-t border-slate-800/80 pt-3 text-xs text-slate-400"
+            >
+              <summary class="w-fit cursor-pointer text-indigo-300 hover:text-indigo-200">
+                Show the facts, calculations & assumptions
+              </summary>
+              <div class="mt-3 space-y-3">
+                <div>
+                  <h5 class="font-semibold text-slate-200">Recorded data</h5>
+                  <ul id="financial-basis-recorded" class="mt-1 list-disc space-y-1 pl-5"></ul>
+                </div>
+                <div>
+                  <h5 class="font-semibold text-slate-200">Calculations</h5>
+                  <ul id="financial-basis-calculations" class="mt-1 list-disc space-y-1 pl-5"></ul>
+                </div>
+                <div>
+                  <h5 class="font-semibold text-slate-200">Assumptions & limitations</h5>
+                  <ul id="financial-basis-assumptions" class="mt-1 list-disc space-y-1 pl-5"></ul>
+                </div>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <!-- Right Side Panel: AI Assistant -->
+        <div
+          id="squeezed-chat-panel"
+          role="dialog"
+          aria-label="Mutk-G financial assistant"
+          tabindex="-1"
+          class="hidden w-full lg:w-[360px] bg-slate-900 border border-indigo-500/40 rounded-2xl flex flex-col h-[750px] shadow-2xl sticky top-20 shrink-0"
+        >
+          <div
+            class="p-3.5 border-b border-slate-800 flex items-center justify-between bg-slate-950/60 rounded-t-2xl"
+          >
+            <div class="flex items-center gap-2.5">
+              <div
+                class="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-xs"
+              >
+                <i class="fa-solid fa-user-tie"></i>
+              </div>
+              <div>
+                <h4
+                  class="font-bold text-xs text-white flex items-center gap-1.5"
+                >
+                  Mutk-G Assistant
+                  <span
+                    class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"
+                  ></span>
+                </h4>
+                <p class="text-[10px] text-slate-400">Financial Advisor</p>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <button
+                type="button"
+                onclick="startNewChat()"
+                title="New conversation"
+                aria-label="Start a new conversation"
+                class="text-slate-300 hover:text-white p-1.5 rounded-lg bg-slate-800 text-xs transition"
+              >
+                <i class="fa-solid fa-pen-to-square"></i>
+              </button>
+              <button
+                onclick="toggleChatDrawer()"
+                title="Close assistant"
+                aria-label="Close assistant"
+                class="text-slate-400 hover:text-white p-1.5 rounded-lg bg-slate-800 text-xs transition"
+              >
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+              <button
+                onclick="toggleHistoryView()"
+                title="Past Conversations"
+                class="text-slate-300 hover:text-white p-1.5 rounded-lg bg-slate-800 text-xs transition"
+              >
+                <i class="fa-solid fa-clock-rotate-left"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Active Chat View -->
+          <div
+            id="active-chat-container"
+            class="flex-1 flex flex-col overflow-hidden"
+          >
+            <div
+              id="chat-messages"
+              class="flex-1 p-3.5 overflow-y-auto space-y-3 text-xs"
+            >
+              <div
+                class="bg-slate-800/60 border border-slate-700/50 p-3 rounded-xl text-slate-200 leading-relaxed space-y-1"
+              >
+                <p class="font-semibold text-indigo-300">
+                  Jambo! 👋 I am Mutk-G Assistant.
+                </p>
+                <p>
+                  Ask me about your finances. On mobile, this chat opens as a
+                  full-screen panel.
+                </p>
+              </div>
+
+              <div id="chat-prompt-chips" class="space-y-1 pt-1">
+                <p
+                  class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider"
+                >
+                  Suggested Questions:
+                </p>
+                <div class="flex flex-col gap-1.5">
+                  <button
+                    onclick="
+                      sendQuickPrompt(
+                        'Can I afford KSh 20,000 for equipment purchase?',
+                      )
+                    "
+                    class="text-left text-[11px] bg-slate-800/80 hover:bg-slate-700 text-indigo-300 hover:text-white p-2 rounded-lg border border-indigo-500/20 transition"
+                  >
+                    💡 "Can I afford KSh 20k equipment?"
+                  </button>
+                  <button
+                    onclick="
+                      sendQuickPrompt(
+                        'How do I extend my survival runway to 6 months?',
+                      )
+                    "
+                    class="text-left text-[11px] bg-slate-800/80 hover:bg-slate-700 text-indigo-300 hover:text-white p-2 rounded-lg border border-indigo-500/20 transition"
+                  >
+                    📈 "How do I extend cash to 6 months?"
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <form
+              id="chat-form"
+              class="p-3 border-t border-slate-800 bg-slate-950/80 rounded-b-2xl flex gap-2"
+            >
+              <input
+                type="text"
+                id="chat-input"
+                placeholder="Ask Mutk-G Assistant..."
+                class="flex-1 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500 transition"
+                required
+              />
+              <button
+                type="submit"
+                class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded-xl text-xs font-semibold transition shadow-md shrink-0"
+              >
+                <i class="fa-solid fa-paper-plane"></i>
+              </button>
+            </form>
+          </div>
+
+          <!-- History View -->
+          <div
+            id="history-chat-container"
+            class="hidden flex-1 flex flex-col p-3.5 overflow-y-auto space-y-3 text-xs"
+          >
+            <p id="chat-history-status" class="text-[11px] text-slate-500">
+              Conversation history is not saved. Enable it in Privacy &amp; your data to restore conversations later.
+            </p>
+            <div
+              class="flex justify-between items-center border-b border-slate-800 pb-2"
+            >
+              <h5
+                class="font-bold text-slate-300 uppercase tracking-wider text-[10px]"
+              >
+                Saved Conversations
+              </h5>
+              <div class="flex items-center gap-3">
+                <button
+                  id="delete-all-chat-history"
+                  type="button"
+                  onclick="deleteAllChatHistory()"
+                  class="hidden text-[10px] text-red-300 hover:text-red-200"
+                >
+                  Delete all
+                </button>
+                <button
+                  onclick="toggleHistoryView()"
+                  class="text-xs text-indigo-400 hover:text-indigo-300"
+                >
+                  Back to Chat
+                </button>
+              </div>
+            </div>
+            <div id="archived-sessions-list" class="space-y-2"></div>
+          </div>
+        </div>
+      </div>
+
+      <button
+        id="floating-copilot-badge"
+        type="button"
+        onclick="toggleChatDrawer()"
+        aria-label="Open Mutk-G financial assistant"
+        aria-expanded="false"
+        class="fixed bottom-[calc(env(safe-area-inset-bottom)+1rem)] right-3 sm:right-5 z-40 flex max-w-[calc(100vw-1.5rem)] items-center gap-3 rounded-2xl border border-indigo-400/40 bg-slate-900/95 p-3 text-left shadow-2xl shadow-indigo-950/50 backdrop-blur transition hover:-translate-y-1 hover:border-indigo-300 hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:ring-offset-2 focus:ring-offset-slate-950"
+      >
+        <span
+          class="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-indigo-600 shadow-lg shadow-indigo-600/30"
+          aria-hidden="true"
+        >
+          <span
+            class="flex h-8 w-9 flex-col items-center justify-center gap-1 rounded-[40%] border border-indigo-200/60 bg-indigo-950 shadow-inner"
+          >
+            <span class="flex items-center gap-1.5">
+              <span class="animate-eye-blink h-2 w-1.5 rounded-full bg-cyan-200"></span>
+              <span class="animate-eye-blink h-2 w-1.5 rounded-full bg-cyan-200"></span>
+            </span>
+            <span class="h-0.5 w-2 rounded-full bg-indigo-300"></span>
+          </span>
+          <span
+            class="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-slate-900 bg-emerald-500 text-[9px] text-white"
+          >
+            <i class="fa-solid fa-coins"></i>
+          </span>
+        </span>
+        <span class="min-w-0">
+          <span class="flex items-center gap-2 text-sm font-bold text-white">
+            Mutk-G Assistant
+            <span class="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          </span>
+          <span class="mt-0.5 block text-xs text-slate-300">
+            Your finances, clearer. Click to chat
+          </span>
+        </span>
+      </button>
+    </section>
+
+    <!-- PRIVACY AND ACCOUNT DELETION -->
+    <div
+      id="modal-privacy"
+      class="hidden fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-slate-950/90 p-3 sm:p-4 backdrop-blur"
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="privacy-title"
+        class="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl sm:p-6"
+      >
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h2 id="privacy-title" class="text-xl font-bold text-white">
+              Privacy &amp; your data
+            </h2>
+            <p class="mt-2 text-sm text-slate-300">
+              Your sign-in session is held in an HttpOnly cookie. Chat history is never saved unless you explicitly opt in. Saved conversations are encrypted and can be deleted here at any time.
+            </p>
+          </div>
+          <button
+            type="button"
+            onclick="closePrivacyModal()"
+            aria-label="Close privacy settings"
+            class="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white"
+          >
+            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+          </button>
+        </div>
+        <div class="mt-5 rounded-xl border border-slate-700 bg-slate-950/60 p-4">
+          <label for="save-chat-history" class="flex items-start gap-3">
+            <input
+              id="save-chat-history"
+              type="checkbox"
+              onchange="updateChatHistoryPreference()"
+              class="mt-1 h-4 w-4 rounded border-slate-600 bg-slate-900 text-indigo-500 focus:ring-indigo-500"
+            />
+            <span>
+              <span class="block font-semibold text-slate-100">Save assistant conversations</span>
+              <span class="mt-1 block text-sm text-slate-400">
+                Optional. Messages are encrypted in the database, and up to 50 recent conversations can be restored. Turning this off permanently deletes saved conversations. Financial data sent for an AI reply is still processed by the AI provider.
+              </span>
+            </span>
+          </label>
+          <p
+            id="chat-history-preference-feedback"
+            class="hidden mt-3 text-sm text-slate-300"
+            role="status"
+          ></p>
+        </div>
+        <div class="mt-5 rounded-xl border border-red-500/30 bg-red-950/20 p-4">
+          <h3 class="font-semibold text-red-200">Permanently delete account</h3>
+          <p class="mt-1 text-sm text-slate-300">
+            This permanently removes your account and associated financial records. This cannot be undone.
+          </p>
+          <label
+            for="privacy-confirmation"
+            class="mt-4 block text-xs font-semibold uppercase tracking-wide text-slate-300"
+          >
+            Type DELETE to confirm
+          </label>
+          <input
+            id="privacy-confirmation"
+            type="text"
+            autocomplete="off"
+            oninput="updatePrivacyConfirmation()"
+            class="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+          />
+          <p
+            id="privacy-feedback"
+            class="hidden mt-3 rounded-lg border border-red-500/30 bg-red-950/30 p-3 text-sm text-red-200"
+            role="alert"
+          ></p>
+          <div class="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onclick="closePrivacyModal()"
+              class="rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-300 hover:bg-slate-800"
+            >
+              Keep account
+            </button>
+            <button
+              id="privacy-confirm-button"
+              type="button"
+              onclick="purgeAccount()"
+              disabled
+              class="rounded-xl bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Delete account and data
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- STATEMENT IMPORT MODAL -->
+    <div
+      id="modal-csv"
+      class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur z-50 flex items-center justify-center p-4"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="csv-modal-title"
+        class="bg-slate-900 border border-slate-800 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl relative space-y-4"
+      >
+        <button
+          onclick="closeCsvModal()"
+          type="button"
+          aria-label="Close statement import"
+          class="absolute top-4 right-4 text-slate-400 hover:text-white"
+        >
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+        <h3 id="csv-modal-title" class="text-xl font-bold text-white">
+          <i class="fa-solid fa-file-import text-indigo-400 mr-2" aria-hidden="true"></i> Review statement transactions
+        </h3>
+        <p class="text-xs text-slate-400">
+          Imports accept CSV files only (up to 5 MB). Convert PDF or Excel
+          statements to CSV in your browser first; scanned PDFs use OCR, and
+          conversion results must be reviewed for accuracy. Your document and
+          password stay on this device (OCR language data is downloaded on first use).
+          Review the mapped rows before confirming; importing does not change
+          cash-pool balances or recurring forecasts.
+        </p>
+
+        <p
+          id="csv-feedback"
+          class="hidden rounded-lg border border-red-500/30 bg-red-950/30 p-3 text-sm text-red-200"
+          role="alert"
+        ></p>
+        <input
+          type="file"
+          id="csv-file-input"
+          class="w-full bg-slate-800 border border-slate-700 rounded-xl p-3 text-xs text-slate-300"
+        />
+        <div id="csv-conversion-status" class="hidden rounded-lg border border-indigo-500/30 bg-indigo-950/30 p-3 text-sm text-indigo-200" role="status" aria-live="polite">
+          <p id="csv-conversion-message"></p>
+          <a id="csv-download-link" class="mt-2 inline-block font-semibold text-indigo-300 underline hover:text-white">Download converted CSV</a>
+        </div>
+        <div id="csv-password-panel" class="hidden space-y-2 rounded-xl border border-amber-500/30 bg-amber-950/20 p-3">
+          <label for="csv-file-password" class="block text-xs font-semibold text-amber-100">Document password</label>
+          <input
+            type="password"
+            id="csv-file-password"
+            autocomplete="off"
+            class="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white"
+          />
+          <p class="text-xs text-slate-400">The password is used only in your browser to unlock this file and is never uploaded.</p>
+        </div>
+        <p id="csv-progress" class="hidden text-xs text-indigo-200" role="status" aria-live="polite"></p>
+        <button
+          id="csv-import-button"
+          type="button"
+          onclick="previewLocalStatement()"
+          class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2.5 rounded-xl text-sm transition"
+        >
+          Parse CSV locally
+        </button>
+        <button
+          id="csv-convert-button"
+          type="button"
+          onclick="convertSelectedStatementToCsv()"
+          class="hidden w-full bg-amber-600 hover:bg-amber-500 text-white font-bold py-2.5 rounded-xl text-sm transition"
+        >
+          Convert PDF or Excel to CSV
+        </button>
+        <div id="csv-preview-panel" class="hidden space-y-4 border-t border-slate-800 pt-4">
+          <p id="csv-ocr-warning" class="hidden rounded-lg border border-amber-500/30 bg-amber-950/20 p-3 text-xs text-amber-100" role="note">
+            OCR was used to read this scan. Verify every date, amount, and description before importing; M-PESA totals are checked against the statement summary.
+          </p>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <label class="text-xs font-semibold text-slate-300">
+              Cash pool
+              <select id="csv-account" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white"></select>
+            </label>
+            <label class="text-xs font-semibold text-slate-300">
+              Positive amount means
+              <select id="csv-direction" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white">
+                <option value="signed">Signed amount (negative is expense)</option>
+                <option value="expense">Expense</option>
+                <option value="income">Income</option>
+              </select>
+            </label>
+          </div>
+          <label class="block text-xs font-semibold text-slate-300">
+            Date format
+            <select id="csv-date-format" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white sm:max-w-xs">
+              <option value="auto">ISO or day/month/year</option>
+              <option value="iso">Year-month-day</option>
+              <option value="dmy">Day/month/year</option>
+            </select>
+          </label>
+          <p class="text-xs text-slate-500">Rows must include a date and a non-zero amount. When using signed amounts, negative values are expenses and positive values are income. Dates such as 08/11/2026 are interpreted as day/month/year.</p>
+          <div class="grid gap-3 sm:grid-cols-3">
+            <label class="text-xs font-semibold text-slate-300">
+              Date column
+              <select id="csv-date-column" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white"></select>
+            </label>
+            <label class="text-xs font-semibold text-slate-300">
+              Amount column
+              <select id="csv-amount-column" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white"></select>
+            </label>
+            <label class="text-xs font-semibold text-slate-300">
+              Description column
+              <select id="csv-description-column" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white"></select>
+            </label>
+          </div>
+          <p id="csv-preview-summary" class="text-sm text-slate-200" aria-live="polite"></p>
+          <div class="max-h-64 overflow-auto rounded-lg border border-slate-700">
+            <table class="w-full text-left text-xs">
+              <thead class="sticky top-0 bg-slate-800 text-slate-300">
+                <tr><th class="p-2">Date</th><th class="p-2">Description</th><th class="p-2">Amount</th><th class="p-2">Result</th></tr>
+              </thead>
+              <tbody id="csv-preview-rows" class="divide-y divide-slate-800"></tbody>
+            </table>
+          </div>
+          <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button type="button" onclick="closeCsvModal()" class="rounded-lg border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-300 hover:bg-slate-800">Cancel</button>
+            <button id="csv-confirm-button" type="button" onclick="confirmCsvImport()" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50">Import reviewed transactions</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- AUTH MODAL -->
+    <div
+      id="modal-auth"
+      class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur z-50 flex items-center justify-center p-4"
+    >
+      <div
+        class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl relative"
+      >
+        <button
+          onclick="closeAuthModal()"
+          class="absolute top-4 right-4 text-slate-400 hover:text-white"
+        >
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+        <h3 id="auth-title" class="text-2xl font-bold text-white mb-6">
+          Log In
+        </h3>
+
+        <form id="auth-form" class="space-y-4">
+          <p
+            id="auth-feedback"
+            class="hidden rounded-lg border border-red-500/30 bg-red-950/30 p-3 text-sm text-red-200"
+            role="alert"
+          ></p>
+          <div id="field-name" class="hidden">
+            <label
+              class="block text-xs font-semibold text-slate-400 uppercase mb-1"
+              >Full Name</label
+            >
+            <input
+              type="text"
+              id="input-name"
+              class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white"
+            />
+          </div>
+          <div>
+            <label
+              class="block text-xs font-semibold text-slate-400 uppercase mb-1"
+              >Email Address</label
+            >
+            <input
+              type="email"
+              id="input-email"
+              class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white"
+              required
+            />
+          </div>
+          <div>
+            <label
+              class="block text-xs font-semibold text-slate-400 uppercase mb-1"
+              >Password</label
+            >
+            <input
+              type="password"
+              id="input-password"
+              class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white"
+              required
+            />
+          </div>
+          <button
+            type="submit"
+            id="auth-submit-btn"
+            class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-xl mt-2"
+          >
+            Log In
+          </button>
+          <p class="text-xs text-slate-500">
+            Password must be at least 8 characters.
+          </p>
+        </form>
+      </div>
+    </div>
+
+    <!-- PRIVACY-MINIMIZED DATA MODAL -->
+    <div
+      id="modal-data"
+      class="hidden fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-slate-950/80 p-3 backdrop-blur sm:p-4"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="data-modal-title"
+        class="relative mx-auto my-3 max-h-[calc(100dvh-1.5rem)] w-full max-w-md space-y-6 overflow-y-auto overscroll-contain rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl sm:my-4 sm:max-h-[calc(100dvh-2rem)]"
+      >
+        <button
+          type="button"
+          onclick="closeDataModal()"
+          aria-label="Close financial records"
+          class="absolute top-4 right-4 text-slate-400 hover:text-white"
+        >
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+
+        <div class="border-b border-slate-800 pb-3">
+          <h3 class="text-xl font-bold text-white">
+            <span id="data-modal-title">Add Financial Data (KES)</span>
+          </h3>
+          <p class="text-xs text-slate-400 mt-1">
+            <i class="fa-solid fa-lock text-emerald-400 mr-1"></i>
+            Data-Minimization Active: No account numbers stored.
+          </p>
+          <p id="data-modal-guidance" class="mt-2 text-xs leading-relaxed text-slate-300">
+            Add your cash balance first. Income, expenses, and debt are optional, but including them helps the dashboard prioritize advice and estimate your runway more accurately.
+          </p>
+        </div>
+
+        <!-- 1. Liquid Pool Form -->
+        <form id="form-add-account" class="space-y-3">
+          <h4 id="account-form-title"
+            class="text-xs font-semibold text-indigo-400 uppercase tracking-wider"
+          >
+            1. Required: Current Cash Balance
+          </h4>
+          <label for="acc-category" class="block text-xs font-semibold text-slate-400 uppercase">
+            Cash pool type
+          </label>
+          <select
+            id="acc-category"
+            required
+            class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+          >
+            <option value="" disabled selected>Choose a cash pool type</option>
+            <option value="mpesa">Mobile Money (M-Pesa Wallet)</option>
+            <option value="bank">Bank Account</option>
+            <option value="cash">Physical Cash Reserve</option>
+            <option value="loan">Loan account (excluded from available cash)</option>
+          </select>
+          <input
+            type="number"
+            step="0.01"
+            min="0"
+            id="acc-balance"
+            placeholder="Current Balance (KSh)"
+            class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+            required
+          />
+          <p id="form-add-account-feedback" class="text-sm" aria-live="polite"></p>
+          <button
+            type="submit"
+            id="account-form-save"
+            class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-medium py-2 rounded-xl text-sm transition"
+          >
+            <span id="account-form-submit">Save Cash Pool</span>
+          </button>
+        </form>
+
+        <!-- 2. Cash Flow Form -->
+        <form
+          id="form-add-obligation"
+          class="space-y-3 border-t border-slate-800 pt-3"
+        >
+          <h4 id="obligation-form-title"
+            class="text-xs font-semibold text-indigo-400 uppercase tracking-wider"
+          >
+            2. Optional: Income or Expenses
+          </h4>
+          <p class="text-xs leading-relaxed text-slate-400">
+            Add regular income or spending to improve monthly forecasts and cash-flow priorities. Leave this section empty to skip it.
+          </p>
+          <input
+            type="text"
+            id="ob-name"
+            placeholder="Generic Label (e.g. Rent, Retainer)"
+            class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+          />
+          <div class="grid grid-cols-2 gap-2">
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              id="ob-amount"
+              placeholder="Amount (KSh)"
+              class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+            />
+            <select
+              id="ob-type"
+              class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+            >
+              <option value="expense">Expense (-)</option>
+              <option value="income">Income (+)</option>
+            </select>
+          </div>
+          <label class="block text-xs font-semibold text-slate-400 uppercase">
+            Frequency
+            <select
+              id="ob-frequency"
+              onchange="updateExpectedDateRequirement('ob-frequency', 'ob-expected-date')"
+              class="mt-1 w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+            >
+              <option value="monthly">Monthly</option>
+              <option value="weekly">Weekly</option>
+              <option value="quarterly">Quarterly</option>
+              <option value="yearly">Yearly</option>
+              <option value="irregular">One-off / irregular</option>
+            </select>
+          </label>
+          <label class="block text-xs font-semibold text-slate-400 uppercase">
+            Next expected date
+            <input
+              type="date"
+              id="ob-expected-date"
+              class="mt-1 w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+            />
+            <span id="ob-date-required" class="hidden mt-1 block text-xs normal-case text-amber-300">Required for one-off cash flows.</span>
+            <span class="mt-1 block text-[10px] normal-case text-slate-500">For recurring flows, this date anchors the upcoming schedule shown in your calendar.</span>
+          </label>
+          <p id="form-add-obligation-feedback" class="text-sm" aria-live="polite"></p>
+          <button
+            type="submit"
+            id="obligation-form-save"
+            class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2 rounded-xl text-sm transition"
+          >
+            <span id="obligation-form-submit">Save Flow</span>
+          </button>
+        </form>
+
+        <!-- 3. Anonymized Debt Form -->
+        <form
+          id="form-add-debt"
+          class="space-y-3 border-t border-slate-800 pt-3"
+        >
+          <h4 id="debt-form-title"
+            class="text-xs font-semibold text-amber-400 uppercase tracking-wider"
+          >
+            3. Optional: Outstanding Debt
+          </h4>
+          <p class="text-xs leading-relaxed text-slate-400">
+            Include debt balance and monthly payment so runway estimates and upcoming payment priorities account for repayments. Leave both amounts empty to skip.
+          </p>
+          <div class="grid grid-cols-2 gap-2">
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              id="debt-balance"
+              placeholder="Total Debt (KSh)"
+              class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+            />
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              id="debt-min-payment"
+              placeholder="Monthly Payment (KSh)"
+              class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+            />
+          </div>
+          <label class="block text-xs font-semibold text-slate-400 uppercase">
+            Monthly payment due day
+            <input
+              type="number"
+              min="1"
+              max="31"
+              step="1"
+              id="debt-due-day"
+              value="1"
+              class="mt-1 w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+            />
+            <span class="mt-1 block text-[10px] normal-case text-slate-500">If the month is shorter, the calendar uses its final day.</span>
+          </label>
+          <p id="form-add-debt-feedback" class="text-sm" aria-live="polite"></p>
+          <button
+            type="submit"
+            id="debt-form-save"
+            class="w-full bg-amber-600 hover:bg-amber-500 text-white font-medium py-2 rounded-xl text-sm transition"
+          >
+            <span id="debt-form-submit">Save Debt</span>
+          </button>
+        </form>
+
+        <div id="data-modal-create-actions" class="space-y-2 border-t border-slate-800 pt-4">
+          <p id="data-modal-feedback" class="hidden text-sm text-red-300" role="alert"></p>
+          <button
+            id="data-modal-save"
+            type="button"
+            onclick="document.getElementById('form-add-account').requestSubmit()"
+            class="w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Save financial information
+          </button>
+        </div>
+
+        <form id="form-edit-transaction" class="hidden space-y-3 border-t border-slate-800 pt-3">
+          <h4 class="text-xs font-semibold text-indigo-400 uppercase tracking-wider">Edit imported transaction</h4>
+          <label class="block text-xs font-semibold text-slate-400 uppercase">
+            Date
+            <input id="transaction-date" type="date" required class="mt-1 w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white" />
+          </label>
+          <label class="block text-xs font-semibold text-slate-400 uppercase">
+            Signed amount (negative is expense)
+            <input id="transaction-amount" type="number" step="0.01" required class="mt-1 w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white" />
+          </label>
+          <label class="block text-xs font-semibold text-slate-400 uppercase">
+            Description
+            <input id="transaction-description" type="text" maxlength="255" class="mt-1 w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white" />
+          </label>
+          <p id="form-edit-transaction-feedback" class="text-sm" aria-live="polite"></p>
+          <button type="submit" class="w-full rounded-xl bg-indigo-600 py-2 text-sm font-medium text-white transition hover:bg-indigo-500">
+            Save transaction
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <div
+      id="app-toast"
+      class="hidden fixed bottom-5 left-1/2 z-[60] -translate-x-1/2 rounded-xl border border-emerald-500/30 bg-slate-900 px-4 py-3 text-sm text-emerald-200 shadow-xl"
+      role="status"
+      aria-live="polite"
+    ></div>
+    <script src="/app.js"></script>
+  </body>
+</html>

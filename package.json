@@ -1,0 +1,28 @@
+{
+  "name": "mutk-g-fin-ai",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "dev": "nodemon server.js",
+    "test": "node --test tests/mathEngine.test.js tests/financialData.test.js tests/financialExplanation.test.js tests/registration.test.js tests/userFinance.test.js tests/financeRecords.test.js tests/ai.test.js tests/aiPartner.test.js tests/cashFlowCalendar.test.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.8",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.1",
+    "jsonwebtoken": "^9.0.3",
+    "openai": "^7.39.0",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "nodemon": "^1.14.10"
+  }
+}

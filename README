@@ -1,0 +1,141 @@
+# SoloPartner AI (Mutk-G Fin-ai) 🇰🇪
+
+> An enterprise-grade, privacy-first financial copilot and decision engine engineered for solopreneurs, freelancers, and small businesses in Kenya.
+
+[![Node.js](https://img.shields.io/badge/Node.js-v18%2B-green.svg)](https://nodejs.org/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15%2B-blue.svg)](https://www.postgresql.org/)
+[![Security](https://img.shields.io/badge/Security-HttpOnly%20Cookies%20%7C%20AES--256-red.svg)](#-security--compliance-architecture)
+[![Groq API](https://img.shields.io/badge/AI%20Engine-Groq%20LLM-indigo.svg)](https://groq.com/)
+[![License](https://img.shields.io/badge/License-MIT-brightgreen.svg)](LICENSE)
+
+---
+
+## 📌 Quick Access Links (Local Development)
+
+- **🖥️ Local Frontend Dashboard**: [http://localhost:5000/](http://localhost:5000/)
+- **🩺 Backend System Health Check**: [http://localhost:5000/api/health](http://localhost:5000/api/health)
+- **🔑 Secure Auth Endpoint**: [http://localhost:5000/api/auth/me](http://localhost:5000/api/auth/me)
+
+---
+
+## ⚡ Executive Overview
+
+**SoloPartner AI (Mutk-G Fin-ai)** addresses the operational challenges faced by Kenyan solopreneurs managing irregular, multi-channel cash flows across **M-Pesa, KCB, Equity Bank, and physical cash reserves**.
+
+Operating as a proactive copilot, the platform combines **pgcrypto AES-256 encrypted ledgers**, deterministic mathematical models calculating survival runways in **Kenyan Shillings (KES / KSh)**, interactive Chart.js projection curves, an advanced "What-If" decision sandbox, and low-latency Groq AI recommendations.
+
+---
+
+## ✨ Key Features & Technical Highlights
+
+- **🇰🇪 KES Native Localization**: All metrics, audit trails, micro-actions, and conversational AI interactions operate strictly in Kenyan Shillings (`KSh`).
+- **🔒 Bank-Grade Security Architecture**:
+  - **HttpOnly Cookies**: Session management uses `HttpOnly`, `SameSite=Strict` cookies to mitigate cross-site scripting (XSS) and token theft.
+  - Browser JavaScript does not persist or receive the session bearer token; same-origin API requests use the HttpOnly cookie.
+  - Assistant history is off by default. Users may opt in to encrypted, owner-scoped saved conversations, restore recent chats, and delete saved history; disabling the option deletes all saved chats.
+  - AI recommendations and chat replies use onboarding goals, work type, income pattern, and explanation-style preferences to tailor guidance without treating preferences as financial facts.
+  - Signed-in users can permanently erase their account and associated records from **Privacy & data** settings after explicitly confirming the deletion.
+  - **pgcrypto AES-256 Field Encryption**: Financial balances and sensitive ledger figures are encrypted at rest directly in PostgreSQL.
+  - **API Rate Limiting**: Dedicated rate-limiters protect authentication and AI endpoints against brute-force attacks and resource abuse.
+- **🛡️ Data Protection Act (DPA 2019) Support**: The app does not store M-Pesa PINs or bank account numbers. Signed-in users can permanently erase their account and associated records through an explicit confirmation flow (`DELETE /api/auth/purge-account`).
+- **📊 Interactive Visual Analytics**:
+  - **Chart.js Area Charts**: Maps deterministic 30-, 60-, and 90-day cash flow trajectories alongside simulated scenario overlays.
+  - **Visual Risk Gauge Badges**: Dynamically categorizes runway safety into 🔴 _Critical Risk_, 🟡 _Moderate Buffer_, or 🟢 _Safe Surplus_.
+- **🎛️ Advanced Decision Sandbox ("What-If" Simulator)**:
+  - Real-time sliders for modeling one-off purchases, overhead expense cuts, and new monthly income retainers.
+  - An estimated safe-to-spend amount reserves one month of recorded expenses and considers the tighter of current cash or the 30-day projected balance. The estimate excludes unrecorded spending and is not a guarantee.
+  - Purchase scenarios explicitly show whether a one-off purchase fits within the estimate and how it compares with the protected reserve.
+- **📅 Irregular Income & One-Off Flow Forecasting**:
+  - Record a non-recurring payment or expense with its expected date. It affects 30-, 60-, and 90-day balances only when that date falls within the forecast window; it is excluded from monthly recurring averages.
+  - Missing or overdue dates are surfaced as forecast notes rather than silently counted as predictable income.
+- **🗓️ Freelancer Cash-Flow Calendar**:
+  - A rolling 90-day calendar schedules weekly, monthly, quarterly, annual, and dated one-off income and expenses, plus monthly debt payments.
+  - Edit a cash flow's next expected date to anchor its recurring schedule, and enter a debt's monthly due day. The next-30-day income, expense, and net totals only include scheduled events and do not guarantee client payments.
+- **🔎 Explainable Assistant Guidance**:
+  - Dashboard recommendations and assistant replies expose a deterministic evidence panel separating recorded inputs, calculated projections, and assumptions or data-quality warnings.
+  - AI-generated text is instructed not to invent transaction categories, guaranteed income, or payment timing; the evidence panel is calculated from the same financial metrics as the forecast.
+  - Self-communicating dynamic narrative callouts highlighting exact runway impacts (e.g., `🟢 Runway Extended by +0.9 Months!`).
+  - Quick-preset chips (`Buy Equipment`, `Trim Overhead`, `New Retainer`).
+- **📄 Reviewed Statement Import**: Transaction imports accept CSV files only (up to 5 MB). PDF and Excel (`.xls`/`.xlsx`) statements can be converted locally to a downloadable CSV and loaded into the normal CSV preview and confirmation flow; other file types receive a clear CSV-only notice. Text-based PDFs use text extraction, while scanned PDFs use local English OCR (up to 20 pages); OCR language data is downloaded from the CDN on first use. Conversion is best-effort, so review every value before importing. M-PESA scanned statements are checked against their summary totals, and conversion stops with an explanatory error when OCR cannot reliably validate the totals or transaction data. PDF text extraction is limited to 100 pages, and Excel conversion reads the first worksheet. Password-protected PDFs and legacy XOR-encrypted `.xls` files prompt for a password; modern password-encrypted Excel workbooks are not supported. Documents and passwords stay in the browser and are never uploaded. Only user-confirmed CSV transactions are sent to the server; transaction amounts and descriptions are encrypted at rest. Imports do not create recurring income or expenses, and repeating an import skips matching rows.
+- **🧾 Financial Record Management**: Add required cash-pool details and optionally include income, expenses, and debt in one save; each optional section improves forecast accuracy and dashboard prioritization. Review, edit, or delete cash pools, recurring and one-off flows, debts, and imported transactions. Changes refresh the forecast; removing a cash pool also removes its linked transactions.
+- **👋 Try Before Signup**: Explore a clearly labeled sample dashboard and preview the assistant without creating an account or saving demo data.
+- **📱 Mobile & Accessible Controls**: Compact responsive navigation, a full-screen mobile assistant drawer, safe-area-aware launcher placement, and reduced-motion support.
+- **🤖 Structured Groq Fallback Engine**: Employs low-latency model rotation (`openai/gpt-oss-20b`, `llama-3.3-70b-versatile`, `qwen/qwen3-32b`) returning schema-validated JSON outputs answering the 3 core questions: _Where does my money go?_, _Where am I heading?_, and _What should I do next?_
+
+---
+
+## 🛠️ Tech Stack
+
+- **Backend**: Node.js, Express.js
+- **Database**: PostgreSQL (`pg` connection pool with `pgcrypto` extension)
+- **Security**: `HttpOnly` Cookies, `express-rate-limit`, `bcryptjs`, `jsonwebtoken`
+- **AI Orchestration**: Groq API (OpenAI-compatible client with automated fallback pipelines)
+- **Frontend**: HTML5, Tailwind CSS, Vanilla JavaScript SPA, Chart.js, PapaParse, SheetJS, PDF.js, Tesseract.js OCR, FontAwesome Icons
+
+---
+
+## 📂 Project Structure
+
+```text
+mutk-g-fin-ai/
+├── db.js
+├── server.js
+├── migrate.js                # Idempotent schema and encryption migration
+├── middleware/
+│   └── auth.js
+├── routes/
+│   ├── auth.js
+│   ├── userFinance.js
+│   ├── finance.js
+│   └── ai.js                 # AI, saved conversations, and calendar data
+├── services/
+│   ├── mathEngine.js
+│   ├── cashFlowCalendar.js   # Dated one-off, recurring, and debt events
+│   ├── financialData.js
+│   ├── financialExplanation.js
+│   ├── secretConfig.js
+│   └── aiPartner.js
+├── public/
+│   ├── index.html
+│   └── app.js
+├── schema_v3_security.sql/
+│   └── 001_current_schema.sql
+├── tests/                    # Node.js built-in test runner
+├── Dockerfile
+├── docker-compose.yml
+└── package.json
+```
+
+## 🚀 Getting Started
+
+### Requirements
+
+- Node.js 18 or later and npm.
+- PostgreSQL 15 or later with permission to enable the `pgcrypto` extension.
+- A Groq API key for live AI recommendations and chat. The sample dashboard does not require an API key.
+
+### Local setup
+
+1. Install dependencies with `npm install`.
+2. Create a `.env` file in the project root and configure:
+   - `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` for PostgreSQL.
+   - `JWT_SECRET` for signing login sessions.
+   - `DB_ENCRYPTION_SECRET` for PostgreSQL field encryption.
+   - `GROQ_API_KEY` for AI features.
+   - Optionally set `PORT` (defaults to `5000`) and `NODE_ENV`.
+3. Keep `DB_ENCRYPTION_SECRET` stable and backed up. Existing encrypted financial records and saved chats cannot be decrypted without the same secret. Never commit `.env` or share its values.
+4. Run `node migrate.js` to create or update the schema and encrypt legacy financial fields.
+5. Start the app with `npm run dev`, then open [http://localhost:5000](http://localhost:5000).
+
+The Docker image runs the migration before starting the server. Configure the required environment variables and PostgreSQL connection for your Compose deployment.
+
+### Database migration notes
+
+- `node migrate.js` is idempotent and is required after updating an existing installation. It adds the default-off chat-history preference and encrypted conversation tables, as well as the current financial schema.
+- The migration also encrypts legacy balances, obligations, debt figures, and transaction amounts/descriptions. `DB_ENCRYPTION_SECRET` must be configured before migrating data.
+- Conversations are saved only after a user opts in. Limits are 50 saved conversations per account, 100 encrypted messages per conversation, and 12 recent prior messages for AI context. Turning saving off deletes saved conversations.
+- The calendar uses cash-flow dates and recurrence intervals already stored in financial records. Set a flow's **Next expected date** to anchor its schedule; set the **Monthly payment due day** for each debt. Month-end dates are clamped to the last calendar day. Expected income is not guaranteed.
+
+### Tests
+
+Run `npm test` to execute the Node.js built-in test suite. Tests cover financial calculations, encrypted record handling, AI profile/history behavior, recurring calendar schedules, and date validation; they do not require a live database or AI provider.

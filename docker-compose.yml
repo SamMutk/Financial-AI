@@ -1,0 +1,47 @@
+version: "3.8"
+
+services:
+  # PostgreSQL Database Service with pgcrypto extension support
+  postgres_db:
+    image: postgres:15-alpine
+    container_name: mutkg_postgres
+    restart: always
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres_secure_pass_2026}
+      POSTGRES_DB: ${DB_NAME:-mutk_g_db}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./schema_v3_security.sql/001_current_schema.sql:/docker-entrypoint-initdb.d/001_current_schema.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-mutk_g_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Mutk-G Fin-ai App Engine
+  app:
+    build: .
+    container_name: mutkg_app
+    restart: always
+    ports:
+      - "5000:5000"
+    environment:
+      PORT: 5000
+      NODE_ENV: production
+      DB_HOST: postgres_db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres_secure_pass_2026}
+      DB_NAME: ${DB_NAME:-mutk_g_db}
+      GROQ_API_KEY: ${GROQ_API_KEY}
+      JWT_SECRET: ${JWT_SECRET}
+      DB_ENCRYPTION_SECRET: ${DB_ENCRYPTION_SECRET}
+    depends_on:
+      postgres_db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
