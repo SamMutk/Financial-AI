@@ -1,5 +1,5 @@
 # Stage 1: Build & Dependency Installation
-FROM node:18-alpine AS builder
+FROM node:22-alpine AS builder
 
 WORKDIR /usr/src/app
 
@@ -7,10 +7,10 @@ WORKDIR /usr/src/app
 COPY package*.json ./
 
 # Install production dependencies
-RUN npm ci --only=production
+RUN npm ci --omit=dev
 
 # Stage 2: Minimal Production Runner Image
-FROM node:18-alpine AS runner
+FROM node:22-alpine AS runner
 
 WORKDIR /usr/src/app
 
