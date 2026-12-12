@@ -533,63 +533,185 @@
             </button>
           </div>
 
+          <!-- Smart Setup Checklist (Visible until Cash Pool + Cash Flow are added) -->
           <div
             id="dashboard-empty-state"
-            class="hidden rounded-xl border border-slate-700 bg-slate-900/80 p-5"
+            class="hidden rounded-2xl border border-indigo-500/30 bg-slate-900/90 p-5 shadow-xl space-y-4"
             role="status"
           >
-            <h3 class="font-semibold text-white">Start with the basics</h3>
-            <p class="mt-1 text-sm text-slate-300">
-              Add a cash balance and one recurring income or bill to get your
-              first useful forecast. You can add either one now.
-            </p>
-            <button
-              type="button"
-              onclick="openDataModal()"
-              class="mt-3 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
-            >
-              Add financial information
-            </button>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                  <i class="fa-solid fa-list-check text-indigo-400" aria-hidden="true"></i>
+                  Quick Setup Checklist
+                </h3>
+                <p class="mt-0.5 text-xs text-slate-400">
+                  Complete these steps to unlock accurate runway and Safe-to-Spend forecasts.
+                </p>
+              </div>
+              <span
+                id="setup-progress-label"
+                class="rounded-full bg-indigo-950 border border-indigo-500/30 px-3 py-1 text-[11px] font-bold text-indigo-300"
+              >
+                0 of 3 complete
+              </span>
+            </div>
+
+            <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+              <div
+                id="setup-progress-bar"
+                class="h-full bg-emerald-500 transition-all duration-300"
+                style="width: 0%"
+              ></div>
+            </div>
+
+            <ul class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+              <li
+                id="checklist-step-cash"
+                class="rounded-xl border border-slate-800 bg-slate-950/70 p-3 flex flex-col justify-between gap-2"
+              >
+                <div class="flex items-start gap-2">
+                  <i
+                    id="checklist-icon-cash"
+                    class="fa-regular fa-circle text-slate-500 mt-0.5"
+                    aria-hidden="true"
+                  ></i>
+                  <div>
+                    <p class="font-semibold text-slate-200">1. Add Cash Balance</p>
+                    <p class="text-[11px] text-slate-400 mt-0.5">
+                      Record M-Pesa, bank, or physical cash on hand.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onclick="openDataModal()"
+                  class="self-start text-[11px] font-semibold text-emerald-400 hover:text-emerald-300"
+                >
+                  Add balance →
+                </button>
+              </li>
+
+              <li
+                id="checklist-step-flow"
+                class="rounded-xl border border-slate-800 bg-slate-950/70 p-3 flex flex-col justify-between gap-2"
+              >
+                <div class="flex items-start gap-2">
+                  <i
+                    id="checklist-icon-flow"
+                    class="fa-regular fa-circle text-slate-500 mt-0.5"
+                    aria-hidden="true"
+                  ></i>
+                  <div>
+                    <p class="font-semibold text-slate-200">2. Add Income or Bills</p>
+                    <p class="text-[11px] text-slate-400 mt-0.5">
+                      Add rent, Wi-Fi, or client retainers—or paste an M-Pesa SMS.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onclick="openDataModal()"
+                  class="self-start text-[11px] font-semibold text-indigo-400 hover:text-indigo-300"
+                >
+                  Add cash flow →
+                </button>
+              </li>
+
+              <li
+                id="checklist-step-sim"
+                class="rounded-xl border border-slate-800 bg-slate-950/70 p-3 flex flex-col justify-between gap-2"
+              >
+                <div class="flex items-start gap-2">
+                  <i
+                    id="checklist-icon-sim"
+                    class="fa-regular fa-circle text-slate-500 mt-0.5"
+                    aria-hidden="true"
+                  ></i>
+                  <div>
+                    <p class="font-semibold text-slate-200">3. Test a "What-If" Move</p>
+                    <p class="text-[11px] text-slate-400 mt-0.5">
+                      Preview buying stock or cutting bills before spending.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onclick="document.getElementById('simulator-card-container')?.scrollIntoView({ behavior: 'smooth' })"
+                  class="self-start text-[11px] font-semibold text-amber-400 hover:text-amber-300"
+                >
+                  Try simulator →
+                </button>
+              </li>
+            </ul>
           </div>
 
-          <!-- Fact & Health Cards -->
+          <!-- Fact & Health Cards with Interactive Hover/Focus Tooltips -->
           <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             <div
-              class="bg-slate-900/90 border border-slate-800 p-5 rounded-2xl backdrop-blur-md shadow-xl"
+              class="bg-slate-900/90 border border-slate-800 p-5 rounded-2xl backdrop-blur-md shadow-xl relative"
             >
-              <p
-                class="text-xs font-semibold text-slate-400 uppercase tracking-wider"
-              >
-                Available Cash (M-Pesa + Bank + Cash)
-              </p>
+              <div class="flex items-center justify-between gap-2">
+                <p
+                  class="text-xs font-semibold text-slate-400 uppercase tracking-wider"
+                >
+                  Available Cash
+                </p>
+                <span class="relative group inline-flex items-center">
+                  <button
+                    type="button"
+                    aria-label="About Available Cash"
+                    class="w-5 h-5 rounded-full bg-slate-800 text-slate-400 hover:text-white focus:text-white text-[11px] font-bold flex items-center justify-center"
+                  >
+                    ?
+                  </button>
+                  <span
+                    role="tooltip"
+                    class="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute right-0 top-7 z-30 w-56 rounded-xl border border-slate-700 bg-slate-950 p-2.5 text-[11px] font-normal normal-case tracking-normal text-slate-200 shadow-2xl"
+                  >
+                    Sum of your M-Pesa, Bank, and Physical Cash pools. Loan accounts are excluded.
+                  </span>
+                </span>
+              </div>
               <h3
                 class="text-2xl font-bold mt-2 text-emerald-400"
                 id="card-liquid"
-                title="The total balance across cash, M-Pesa, and bank pools you entered."
               >
                 KSh 0.00
               </h3>
               <p class="text-[11px] text-slate-500 mt-1">
-                Total money ready to use right now
+                M-Pesa + Bank + Cash ready right now
               </p>
-              <details class="mt-2 text-[11px] text-slate-400">
-                <summary class="w-fit cursor-pointer text-indigo-300">What counts as cash?</summary>
-                <p class="mt-1">The balances you entered for M-Pesa, bank, and physical cash. Debts are not included.</p>
-              </details>
             </div>
 
             <div
-              class="bg-slate-900/90 border border-slate-800 p-5 rounded-2xl backdrop-blur-md shadow-xl"
+              class="bg-slate-900/90 border border-slate-800 p-5 rounded-2xl backdrop-blur-md shadow-xl relative"
             >
-              <p
-                class="text-xs font-semibold text-slate-400 uppercase tracking-wider"
-              >
-                Monthly Shortfall / Surplus
-              </p>
+              <div class="flex items-center justify-between gap-2">
+                <p
+                  class="text-xs font-semibold text-slate-400 uppercase tracking-wider"
+                >
+                  Monthly Shortfall / Surplus
+                </p>
+                <span class="relative group inline-flex items-center">
+                  <button
+                    type="button"
+                    aria-label="About Monthly Shortfall or Surplus"
+                    class="w-5 h-5 rounded-full bg-slate-800 text-slate-400 hover:text-white focus:text-white text-[11px] font-bold flex items-center justify-center"
+                  >
+                    ?
+                  </button>
+                  <span
+                    role="tooltip"
+                    class="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute right-0 top-7 z-30 w-60 rounded-xl border border-slate-700 bg-slate-950 p-2.5 text-[11px] font-normal normal-case tracking-normal text-slate-200 shadow-2xl"
+                  >
+                    Recurring monthly bills + minimum debt payments minus recurring income. Surplus means inflows exceed outflows.
+                  </span>
+                </span>
+              </div>
               <h3
                 class="text-2xl font-bold mt-2 text-indigo-400"
                 id="card-burn"
-                title="Monthly recurring expenses plus debt payments minus recurring income."
               >
                 KSh 0.00/mo
               </h3>
@@ -599,20 +721,33 @@
               <p id="monthly-flow-breakdown" class="text-[11px] text-slate-400 mt-1">
                 Income, recurring expenses, and debt payments
               </p>
-              <details class="mt-2 text-[11px] text-slate-400">
-                <summary class="w-fit cursor-pointer text-indigo-300">How is this calculated?</summary>
-                <p class="mt-1">Recurring expenses plus debt payments minus recurring income. A positive amount is a shortfall; a negative amount is a surplus. It is not total transaction spending.</p>
-              </details>
             </div>
 
             <div
-              class="bg-slate-900/90 border border-slate-800 p-5 rounded-2xl backdrop-blur-md shadow-xl relative overflow-hidden"
+              class="bg-slate-900/90 border border-slate-800 p-5 rounded-2xl backdrop-blur-md shadow-xl relative"
             >
-              <p
-                class="text-xs font-semibold text-slate-400 uppercase tracking-wider"
-              >
-                Money Safety Duration
-              </p>
+              <div class="flex items-center justify-between gap-2">
+                <p
+                  class="text-xs font-semibold text-slate-400 uppercase tracking-wider"
+                >
+                  Money Safety Duration
+                </p>
+                <span class="relative group inline-flex items-center">
+                  <button
+                    type="button"
+                    aria-label="About Money Safety Duration"
+                    class="w-5 h-5 rounded-full bg-slate-800 text-slate-400 hover:text-white focus:text-white text-[11px] font-bold flex items-center justify-center"
+                  >
+                    ?
+                  </button>
+                  <span
+                    role="tooltip"
+                    class="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute right-0 top-7 z-30 w-60 rounded-xl border border-slate-700 bg-slate-950 p-2.5 text-[11px] font-normal normal-case tracking-normal text-slate-200 shadow-2xl"
+                  >
+                    Runway = Available Cash ÷ Monthly Shortfall. Shows how many months your cash lasts if income stays flat.
+                  </span>
+                </span>
+              </div>
               <div
                 id="runway-gauge-badge"
                 class="mt-2 inline-block px-3 py-1 rounded-full text-xs font-bold bg-slate-800 text-slate-300"
@@ -622,25 +757,37 @@
               <h3
                 class="text-2xl font-bold mt-1 text-amber-400"
                 id="card-runway"
-                title="Estimated months your cash can cover a monthly shortfall at the current rate."
               >
                 --
               </h3>
               <p class="text-[11px] text-slate-500 mt-1">
-                Estimated months at your current cash-flow rate
+                Estimated months at current cash-flow rate
               </p>
-              <details class="mt-2 text-[11px] text-slate-400">
-                <summary class="w-fit cursor-pointer text-indigo-300">What is runway?</summary>
-                <p class="mt-1">Available cash divided by the monthly shortfall. It is an estimate, not a guarantee.</p>
-              </details>
             </div>
 
             <div
-              class="bg-slate-900/90 border border-emerald-500/30 p-5 rounded-2xl backdrop-blur-md shadow-xl"
+              class="bg-slate-900/90 border border-emerald-500/30 p-5 rounded-2xl backdrop-blur-md shadow-xl relative"
             >
-              <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                Estimated Safe to Spend
-              </p>
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                  Estimated Safe to Spend
+                </p>
+                <span class="relative group inline-flex items-center">
+                  <button
+                    type="button"
+                    aria-label="About Estimated Safe to Spend"
+                    class="w-5 h-5 rounded-full bg-slate-800 text-slate-400 hover:text-white focus:text-white text-[11px] font-bold flex items-center justify-center"
+                  >
+                    ?
+                  </button>
+                  <span
+                    role="tooltip"
+                    class="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute right-0 top-7 z-30 w-64 rounded-xl border border-slate-700 bg-slate-950 p-2.5 text-[11px] font-normal normal-case tracking-normal text-slate-200 shadow-2xl"
+                  >
+                    Protects 1 full month of recorded expenses using the lower of today's cash or your 30-day projected balance.
+                  </span>
+                </span>
+              </div>
               <h3
                 class="text-2xl font-bold mt-2 text-emerald-400"
                 id="card-safe-to-spend"
@@ -651,27 +798,18 @@
               <p id="safe-to-spend-note" class="text-[11px] text-slate-500 mt-1">
                 Checking your recorded cash flow.
               </p>
-              <details class="mt-2 text-[11px] text-slate-400">
-                <summary class="w-fit cursor-pointer text-indigo-300">
-                  How is this estimated?
-                </summary>
-                <p class="mt-1">
-                  It protects one month of recorded expenses and uses the lower
-                  of your cash today or the 30-day projected balance. Unrecorded
-                  spending and timing changes are not included.
-                </p>
-              </details>
             </div>
           </div>
 
+          <!-- Financial Records with Quick-Filter Pills -->
           <section
             id="financial-records-section"
-            class="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 shadow-xl"
+            class="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 shadow-xl space-y-4"
           >
-            <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 class="font-bold text-white">Your financial records</h3>
-                <p class="mt-1 text-xs text-slate-400">
+                <p class="mt-0.5 text-xs text-slate-400">
                   Edit or remove records to keep your forecast accurate.
                 </p>
               </div>
@@ -683,9 +821,58 @@
                 <i class="fa-solid fa-plus mr-1" aria-hidden="true"></i> Add record
               </button>
             </div>
+
+            <div
+              id="record-filter-tabs"
+              class="flex flex-wrap gap-1.5 border-b border-slate-800 pb-3"
+              role="tablist"
+              aria-label="Filter financial records"
+            >
+              <button
+                type="button"
+                data-filter="all"
+                onclick="setRecordFilter('all')"
+                class="record-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white transition"
+              >
+                All
+              </button>
+              <button
+                type="button"
+                data-filter="account"
+                onclick="setRecordFilter('account')"
+                class="record-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:text-white transition"
+              >
+                Cash Pools
+              </button>
+              <button
+                type="button"
+                data-filter="obligation"
+                onclick="setRecordFilter('obligation')"
+                class="record-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:text-white transition"
+              >
+                Income &amp; Bills
+              </button>
+              <button
+                type="button"
+                data-filter="debt"
+                onclick="setRecordFilter('debt')"
+                class="record-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:text-white transition"
+              >
+                Debts
+              </button>
+              <button
+                type="button"
+                data-filter="transaction"
+                onclick="setRecordFilter('transaction')"
+                class="record-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:text-white transition"
+              >
+                Transactions
+              </button>
+            </div>
+
             <div id="financial-record-lists" class="grid gap-4 xl:grid-cols-2"></div>
           </section>
-
+          
           <!-- Decision Sandbox Calculator -->
           <div
             id="simulator-card-container"
