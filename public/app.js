@@ -28,65 +28,8 @@ let chatHistorySessions = [];
 let cashFlowCalendarData = null;
 let cashFlowCalendarMonthOffset = 0;
 let cashFlowCalendarSelectedDate = new Date().toISOString().slice(0, 10);
-
 let activeRecordFilter = "all";
 let simulatorInteracted = false;
-
-function updateSetupChecklist(accountCount, obligationCount) {
-  const container = document.getElementById("dashboard-empty-state");
-  if (!container) return;
-
-  const hasCash = accountCount > 0;
-  const hasFlow = obligationCount > 0;
-  const hasSim = simulatorInteracted;
-
-  // Hide checklist once core cash & flow records exist
-  if (hasCash && hasFlow) {
-    container.classList.add("hidden");
-    return;
-  }
-
-  container.classList.remove("hidden");
-
-  const steps = [
-    { done: hasCash, stepId: "checklist-step-cash", iconId: "checklist-icon-cash" },
-    { done: hasFlow, stepId: "checklist-step-flow", iconId: "checklist-icon-flow" },
-    { done: hasSim, stepId: "checklist-step-sim", iconId: "checklist-icon-sim" },
-  ];
-
-  let completed = 0;
-  for (const step of steps) {
-    if (step.done) completed += 1;
-    const li = document.getElementById(step.stepId);
-    const icon = document.getElementById(step.iconId);
-    if (li) {
-      li.classList.toggle("border-emerald-500/40", step.done);
-      li.classList.toggle("bg-emerald-950/20", step.done);
-      li.classList.toggle("border-slate-800", !step.done);
-    }
-    if (icon) {
-      icon.className = step.done
-        ? "fa-solid fa-circle-check text-emerald-400 mt-0.5"
-        : "fa-regular fa-circle text-slate-500 mt-0.5";
-    }
-  }
-
-  const label = document.getElementById("setup-progress-label");
-  const bar = document.getElementById("setup-progress-bar");
-  if (label) label.textContent = `${completed} of 3 complete`;
-  if (bar) bar.style.width = `${Math.round((completed / 3) * 100)}%`;
-}
-
-function setRecordFilter(filter) {
-  activeRecordFilter = filter;
-  document.querySelectorAll(".record-filter-btn").forEach((btn) => {
-    const isActive = btn.dataset.filter === filter;
-    btn.className = isActive
-      ? "record-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white transition"
-      : "record-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:text-white transition";
-  });
-  renderFinancialRecords();
-}
 
 let inactivityTimer = null;
 const INACTIVITY_TIMEOUT_MS = 20 * 60 * 1000; // 20 Minutes in milliseconds
@@ -206,6 +149,73 @@ function resetInactivityTimer() {
   if (authToken) {
     startInactivityTracker();
   }
+}
+
+function updateSetupChecklist(accountCount, obligationCount) {
+  const container = document.getElementById("dashboard-empty-state");
+  if (!container) return;
+
+  const hasCash = accountCount > 0;
+  const hasFlow = obligationCount > 0;
+  const hasSim = simulatorInteracted;
+
+  if (hasCash && hasFlow) {
+    container.classList.add("hidden");
+    return;
+  }
+
+  container.classList.remove("hidden");
+
+  const steps = [
+    {
+      done: hasCash,
+      stepId: "checklist-step-cash",
+      iconId: "checklist-icon-cash",
+    },
+    {
+      done: hasFlow,
+      stepId: "checklist-step-flow",
+      iconId: "checklist-icon-flow",
+    },
+    {
+      done: hasSim,
+      stepId: "checklist-step-sim",
+      iconId: "checklist-icon-sim",
+    },
+  ];
+
+  let completed = 0;
+  for (const step of steps) {
+    if (step.done) completed += 1;
+    const li = document.getElementById(step.stepId);
+    const icon = document.getElementById(step.iconId);
+    if (li) {
+      li.classList.toggle("border-emerald-500/40", step.done);
+      li.classList.toggle("bg-emerald-950/20", step.done);
+      li.classList.toggle("border-slate-800", !step.done);
+    }
+    if (icon) {
+      icon.className = step.done
+        ? "fa-solid fa-circle-check text-emerald-400 mt-0.5"
+        : "fa-regular fa-circle text-slate-500 mt-0.5";
+    }
+  }
+
+  const label = document.getElementById("setup-progress-label");
+  const bar = document.getElementById("setup-progress-bar");
+  if (label) label.textContent = `${completed} of 3 complete`;
+  if (bar) bar.style.width = `${Math.round((completed / 3) * 100)}%`;
+}
+
+function setRecordFilter(filter) {
+  activeRecordFilter = filter;
+  document.querySelectorAll(".record-filter-btn").forEach((btn) => {
+    const isActive = btn.dataset.filter === filter;
+    btn.className = isActive
+      ? "record-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white transition"
+      : "record-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:text-white transition";
+  });
+  renderFinancialRecords();
 }
 
 function renderCashFlowCalendar(calendar) {
@@ -435,7 +445,6 @@ function showView(view) {
     document.getElementById("view-onboarding").classList.remove("hidden");
   } else {
     document.getElementById("view-landing").classList.remove("hidden");
-    // Trigger 3D canvas initialization when viewing Landing Page
     setTimeout(initLanding3D, 100);
   }
 }
@@ -580,7 +589,6 @@ function setLoggedInState(user) {
   const name = user.name || user.email || "User";
   document.getElementById("user-display-name").innerText = name;
 
-  // Extract first letter for Avatar Badge
   const initial = name.charAt(0).toUpperCase();
   const avatarBadge = document.getElementById("user-avatar-badge");
   if (avatarBadge) {
@@ -999,12 +1007,11 @@ async function loadDashboardData() {
       const confidence = metrics.calculated
         ? metrics.calculated.dataConfidenceScore
         : 100;
-      document
-        .getElementById("dashboard-empty-state")
-        ?.classList.toggle(
-          "hidden",
-          metrics.facts.accountCount > 0 && metrics.facts.obligationCount > 0,
-        );
+
+      updateSetupChecklist(
+        metrics.facts?.accountCount ?? currentRecords.accounts.length,
+        metrics.facts?.obligationCount ?? currentRecords.obligations.length,
+      );
 
       // Update Cards
       document.getElementById("card-liquid").innerText =
@@ -1339,7 +1346,9 @@ function renderFinancialRecords() {
     ["Income and expenses", "obligation", currentRecords.obligations],
     ["Debts", "debt", currentRecords.debts],
     ["Imported transactions", "transaction", currentRecords.transactions],
-  ];
+  ].filter(
+    ([, type]) => activeRecordFilter === "all" || activeRecordFilter === type,
+  );
 
   for (const [title, type, records] of groups) {
     const section = document.createElement("section");
@@ -1601,6 +1610,16 @@ function updateScenarioSimulation() {
     parseFloat(document.getElementById("slider-cut").value) || 0;
   const newInflow =
     parseFloat(document.getElementById("slider-inflow").value) || 0;
+
+  if (purchaseCost > 0 || cutPercent > 0 || newInflow > 0) {
+    simulatorInteracted = true;
+    if (!demoMode) {
+      updateSetupChecklist(
+        currentRecords.accounts.length,
+        currentRecords.obligations.length,
+      );
+    }
+  }
 
   // Render Label Values
   document.getElementById("sim-purchase-val").innerText =
@@ -3032,7 +3051,9 @@ function updateExpectedDateRequirement(frequencyId, dateId) {
   date.required = required;
   date.min = new Date().toISOString().slice(0, 10);
   const indicator = document.getElementById(
-    dateId === "ob-ob-expected-date" ? "ob-ob-date-required" : "ob-date-required",
+    dateId === "ob-ob-expected-date"
+      ? "ob-ob-date-required"
+      : "ob-date-required",
   );
   indicator?.classList.toggle("hidden", !required);
 }
@@ -3372,9 +3393,7 @@ function sendQuickPrompt(promptText) {
   const input = document.getElementById("chat-input");
   if (input) {
     input.value = promptText;
-    // Hide suggested chips after first interaction
     document.getElementById("chat-prompt-chips")?.classList.add("hidden");
-    // Programmatically trigger form submit
     document
       .getElementById("chat-form")
       ?.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
@@ -3392,12 +3411,11 @@ function speakSimulationResult() {
     return;
   }
 
-  // Cancel any ongoing speech
   window.speechSynthesis.cancel();
 
   const fullText = `${title}. ${text} Your estimated money safety duration is now ${runway}.`;
   const utterance = new SpeechSynthesisUtterance(fullText);
-  utterance.rate = 0.95; // Slightly slower, natural speaking rate
+  utterance.rate = 0.95;
   utterance.pitch = 1.0;
 
   window.speechSynthesis.speak(utterance);
@@ -3436,7 +3454,6 @@ function toggleChatDrawer() {
     triggerBadge?.focus();
   }
 
-  // Trigger Chart resize event so Chart.js fits the new squished width automatically
   setTimeout(() => {
     if (window.cashFlowChartInstance) {
       window.cashFlowChartInstance.resize();
