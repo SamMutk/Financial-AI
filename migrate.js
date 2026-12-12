@@ -3,19 +3,43 @@ const path = require("path");
 const { Pool } = require("pg");
 require("dotenv").config();
 
-const pool = new Pool({
-  user: process.env.DB_USER,
-  password: process.env.DB_PASSWORD,
-  host: process.env.DB_HOST,
-  port: process.env.DB_PORT,
-  database: process.env.DB_NAME,
-});
+const connectionString = process.env.DATABASE_URL;
+const useSsl =
+  Boolean(connectionString) ||
+  process.env.NODE_ENV === "production" ||
+  /neon\.tech|sslmode=require/i.test(process.env.DB_HOST || "");
 
-const schemaPath = path.join(
-  __dirname,
-  "schema_v3_security.sql",
-  "001_current_schema.sql",
+const pool = new Pool(
+  connectionString
+    ? {
+        connectionString,
+        ssl: useSsl ? { rejectUnauthorized: false } : false,
+      }
+    : {
+        user: process.env.DB_USER,
+        password: process.env.DB_PASSWORD,
+        host: process.env.DB_HOST,
+        port: process.env.DB_PORT ? Number(process.env.DB_PORT) : 5432,
+        database: process.env.DB_NAME,
+        ssl: useSsl ? { rejectUnauthorized: false } : false,
+      },
 );
+
+function resolveSchemaPath() {
+  const directSqlFile = path.join(__dirname, "schema_v3_security.sql");
+  const nestedSqlFile = path.join(
+    __dirname,
+    "schema_v3_security.sql",
+    "001_current_schema.sql",
+  );
+
+  if (fs.existsSync(directSqlFile) && fs.statSync(directSqlFile).isFile()) {
+    return directSqlFile;
+  }
+  return nestedSqlFile;
+}
+
+const schemaPath = resolveSchemaPath();
 
 async function encryptLegacyColumn(client, tableName, columnName) {
   const columnResult = await client.query(
