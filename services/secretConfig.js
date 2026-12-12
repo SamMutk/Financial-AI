@@ -7,6 +7,7 @@ function getRequiredSecret(name) {
 }
 
 module.exports = {
+  getRequiredSecret,
   getEncryptionSecret: () => getRequiredSecret("DB_ENCRYPTION_SECRET"),
   getJwtSecret: () => getRequiredSecret("JWT_SECRET"),
 };
