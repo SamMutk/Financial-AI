@@ -26,21 +26,27 @@ function calculateMetrics(
   const liquidAccounts = accounts.filter(
     (acc) => acc.account_category !== "loan",
   );
-  const liquidCash = liquidAccounts
-    .reduce(
-      (sum, acc) => sum + toAmount(acc.current_balance, "Account balance"),
-      0,
-    );
+  const liquidCash = liquidAccounts.reduce(
+    (sum, acc) => sum + toAmount(acc.current_balance, "Account balance"),
+    0,
+  );
 
   // 2. Compute Recurring Income & Expenses from Obligations
   let monthlyExpenses = 0;
   let monthlyIncome = 0;
+  let irregularIncomeTotal = 0;
+  let irregularExpenseTotal = 0;
   const warnings = [];
   const datedFlows = [];
 
   obligations.forEach((ob) => {
     const amount = toAmount(ob.amount, "Obligation amount");
     if (ob.frequency === "irregular") {
+      if (ob.type === "income") {
+        irregularIncomeTotal += amount;
+      } else if (ob.type === "expense") {
+        irregularExpenseTotal += amount;
+      }
       const expectedDate = normalizeDate(ob.next_expected_date);
       const today = asOfDate.toISOString().slice(0, 10);
       if (!expectedDate) {
@@ -75,8 +81,7 @@ function calculateMetrics(
   // Include Debt repayments in monthly expenses
   const monthlyDebtRepayments = debts.reduce(
     (sum, debt) =>
-      sum +
-      toAmount(debt.minimum_monthly_payment, "Minimum debt payment"),
+      sum + toAmount(debt.minimum_monthly_payment, "Minimum debt payment"),
     0,
   );
   monthlyExpenses += monthlyDebtRepayments;
@@ -106,6 +111,39 @@ function calculateMetrics(
     confidenceScore -= 10;
     warnings.push(
       "Unverified manual balances in use. Verify bank or M-Pesa statement balances.",
+    );
+  }
+
+  // Additional solopreneur cash-flow & credit pressure diagnostics
+  const totalInflowsRecorded = monthlyIncome + irregularIncomeTotal;
+  if (totalInflowsRecorded > 0 && irregularIncomeTotal > 0) {
+    const irregularShare = Math.round(
+      (irregularIncomeTotal / totalInflowsRecorded) * 100,
+    );
+    if (irregularShare >= 35) {
+      warnings.push(
+        `Irregular inflows make up ${irregularShare}% of recorded inflows; recurring monthly runway does not rely on unconfirmed irregular payments.`,
+      );
+    }
+  }
+
+  if (monthlyIncome > 0 && monthlyDebtRepayments > 0) {
+    const debtShare = Math.round((monthlyDebtRepayments / monthlyIncome) * 100);
+    if (debtShare >= 25) {
+      warnings.push(
+        `Minimum monthly debt payments consume ${debtShare}% of recurring monthly income, tightening buffer room for bills or stock.`,
+      );
+    }
+  }
+
+  if (
+    typeof runwayMonths !== "string" &&
+    Number(runwayMonths) < 2 &&
+    netBurnRate > 0 &&
+    liquidCash > 0
+  ) {
+    warnings.push(
+      `Cash buffer is under 2 months (${runwayMonths} months) at the current monthly shortfall; small recurring bill trims or near-term inflows will have an outsized impact.`,
     );
   }
 
@@ -139,10 +177,8 @@ function calculateMetrics(
       ? null
       : Math.max(
           0,
-          Math.min(
-            liquidCash,
-            Number(forecast30.projectedClosingBalance),
-          ) - monthlyExpenses,
+          Math.min(liquidCash, Number(forecast30.projectedClosingBalance)) -
+            monthlyExpenses,
         ).toFixed(2);
 
   return {
@@ -153,6 +189,8 @@ function calculateMetrics(
       transactionCount: transactions.length,
       verifiedAccounts: accounts.filter((a) => a.is_verified_integration)
         .length,
+      irregularIncomeTotal: irregularIncomeTotal.toFixed(2),
+      irregularExpenseTotal: irregularExpenseTotal.toFixed(2),
     },
     calculated: {
       monthlyExpenses: monthlyExpenses.toFixed(2),
@@ -236,7 +274,9 @@ function calculatePeriodForecast(
 
 function normalizeDate(value) {
   if (value instanceof Date) {
-    return Number.isNaN(value.getTime()) ? null : value.toISOString().slice(0, 10);
+    return Number.isNaN(value.getTime())
+      ? null
+      : value.toISOString().slice(0, 10);
   }
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     return null;
