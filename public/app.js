@@ -9,7 +9,12 @@ let baseNetBurn = 0;
 let baseMonthlyExpenses = 0;
 let baseMonthlyIncome = 0;
 let baseSafeToSpend = null;
-let currentRecords = { accounts: [], obligations: [], debts: [], transactions: [] };
+let currentRecords = {
+  accounts: [],
+  obligations: [],
+  debts: [],
+  transactions: [],
+};
 let editingRecord = null;
 let pendingCsvRows = null;
 let statementParseId = 0;
@@ -19,6 +24,7 @@ let dataModalSavedIds = { account: null, obligation: null, debt: null };
 let chatHistoryEnabled = false;
 let activeChatSessionId = null;
 let activeChatHistory = [];
+let chatHistorySessions = [];
 let cashFlowCalendarData = null;
 let cashFlowCalendarMonthOffset = 0;
 let cashFlowCalendarSelectedDate = new Date().toISOString().slice(0, 10);
@@ -41,239 +47,7 @@ document.addEventListener("DOMContentLoaded", () => {
   activityEvents.forEach((event) => {
     window.addEventListener(event, resetInactivityTimer);
   });
-});
 
-// Auto-Logout Inactivity Logic
-function startInactivityTracker() {
-  if (inactivityTimer) clearTimeout(inactivityTimer);
-  if (authToken) {
-    inactivityTimer = setTimeout(() => {
-      alert(
-        "Security Alert: You have been logged out due to 20 minutes of inactivity.",
-      );
-      logout();
-    }, INACTIVITY_TIMEOUT_MS);
-  }
-}
-
-  function renderCashFlowCalendar(calendar) {
-    cashFlowCalendarData = calendar || {
-      startDate: new Date().toISOString().slice(0, 10),
-      endDate: new Date().toISOString().slice(0, 10),
-      events: [],
-      next30Days: { income: "0.00", expenses: "0.00", net: "0.00" },
-    };
-    cashFlowCalendarMonthOffset = 0;
-    cashFlowCalendarSelectedDate = cashFlowCalendarData.startDate;
-    const range = document.getElementById("cash-flow-calendar-range");
-    if (range) {
-      range.textContent = cashFlowCalendarData.sample
-        ? "Illustrative sample schedule · not your financial records"
-        : `Expected events from ${cashFlowCalendarData.startDate} through ${cashFlowCalendarData.endDate}`;
-    }
-    document.getElementById("calendar-inflow-total").textContent = formatKES(
-      cashFlowCalendarData.next30Days?.income,
-    );
-    document.getElementById("calendar-outflow-total").textContent = formatKES(
-      cashFlowCalendarData.next30Days?.expenses,
-    );
-    const net = Number(cashFlowCalendarData.next30Days?.net || 0);
-    const netElement = document.getElementById("calendar-net-total");
-    netElement.textContent = `${net > 0 ? "+" : ""}${formatKES(net)}`;
-    netElement.className =
-      `mt-1 text-xs font-bold ${net > 0 ? "text-emerald-300" : net < 0 ? "text-rose-300" : "text-white"}`;
-    renderCashFlowCalendarMonth();
-  }
-
-  function dateOnly(date) {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, "0");
-    const day = String(date.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
-  }
-
-  function renderCashFlowCalendarMonth() {
-    const grid = document.getElementById("cash-flow-calendar-grid");
-    const monthLabel = document.getElementById("cash-flow-calendar-month");
-    const previous = document.getElementById("calendar-previous-month");
-    const next = document.getElementById("calendar-next-month");
-    if (!grid || !cashFlowCalendarData) return;
-
-    const rangeStart = new Date(`${cashFlowCalendarData.startDate}T00:00:00`);
-    const rangeEnd = new Date(`${cashFlowCalendarData.endDate}T00:00:00`);
-    const firstRangeMonth = new Date(
-      rangeStart.getFullYear(),
-      rangeStart.getMonth(),
-      1,
-    );
-    const selectedMonth = new Date(
-      firstRangeMonth.getFullYear(),
-      firstRangeMonth.getMonth() + cashFlowCalendarMonthOffset,
-      1,
-    );
-    const lastRangeMonth = new Date(
-      rangeEnd.getFullYear(),
-      rangeEnd.getMonth(),
-      1,
-    );
-    const maxOffset =
-      (lastRangeMonth.getFullYear() - firstRangeMonth.getFullYear()) * 12 +
-      lastRangeMonth.getMonth() -
-      firstRangeMonth.getMonth();
-    monthLabel.textContent = selectedMonth.toLocaleDateString(undefined, {
-      month: "long",
-      year: "numeric",
-    });
-    previous.disabled = cashFlowCalendarMonthOffset <= 0;
-    next.disabled = cashFlowCalendarMonthOffset >= maxOffset;
-    previous.classList.toggle("opacity-40", previous.disabled);
-    next.classList.toggle("opacity-40", next.disabled);
-    grid.replaceChildren();
-
-    const firstDay = new Date(
-      selectedMonth.getFullYear(),
-      selectedMonth.getMonth(),
-      1,
-    );
-    const mondayFirstOffset = (firstDay.getDay() + 6) % 7;
-    const monthDays = new Date(
-      selectedMonth.getFullYear(),
-      selectedMonth.getMonth() + 1,
-      0,
-    ).getDate();
-    const rowCount = Math.ceil((mondayFirstOffset + monthDays) / 7);
-    const today = dateOnly(new Date());
-    for (let cell = 0; cell < rowCount * 7; cell += 1) {
-      const day = cell - mondayFirstOffset + 1;
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className =
-        "relative min-h-11 rounded-lg border border-slate-800 bg-slate-950/60 p-1 text-xs text-slate-300 disabled:cursor-default disabled:opacity-25";
-      if (day < 1 || day > monthDays) {
-        button.disabled = true;
-        button.setAttribute("aria-hidden", "true");
-        grid.appendChild(button);
-        continue;
-      }
-
-      const date = dateOnly(
-        new Date(selectedMonth.getFullYear(), selectedMonth.getMonth(), day),
-      );
-      const dateEvents = cashFlowCalendarData.events.filter(
-        (event) => event.date === date,
-      );
-      const inRange = date >= cashFlowCalendarData.startDate &&
-        date <= cashFlowCalendarData.endDate;
-      button.disabled = !inRange;
-      button.setAttribute(
-        "aria-label",
-        `${date}${dateEvents.length ? `, ${dateEvents.length} scheduled event${dateEvents.length === 1 ? "" : "s"}` : ""}`,
-      );
-      if (date === today) {
-        button.classList.add("border-indigo-400", "text-white");
-      }
-      if (date === cashFlowCalendarSelectedDate) {
-        button.classList.add("bg-indigo-600/30", "ring-1", "ring-indigo-400");
-      }
-      const dayNumber = document.createElement("span");
-      dayNumber.textContent = String(day);
-      button.appendChild(dayNumber);
-      if (dateEvents.length) {
-        const markers = document.createElement("span");
-        markers.className = "mt-1 flex justify-center gap-0.5";
-        for (const type of ["income", "expense"]) {
-          if (!dateEvents.some((event) => event.type === type)) continue;
-          const marker = document.createElement("span");
-          marker.className =
-            `h-1 w-1 rounded-full ${type === "income" ? "bg-emerald-400" : "bg-rose-400"}`;
-          marker.setAttribute("aria-hidden", "true");
-          markers.appendChild(marker);
-        }
-        button.appendChild(markers);
-      }
-      button.addEventListener("click", () => {
-        cashFlowCalendarSelectedDate = date;
-        renderCashFlowCalendarMonth();
-      });
-      grid.appendChild(button);
-    }
-    renderCashFlowSelectedDate();
-  }
-
-  function renderCashFlowSelectedDate() {
-    const heading = document.getElementById("cash-flow-selected-date");
-    const list = document.getElementById("cash-flow-selected-events");
-    if (!heading || !list || !cashFlowCalendarData) return;
-    const selected = new Date(`${cashFlowCalendarSelectedDate}T00:00:00`);
-    heading.textContent = selected.toLocaleDateString(undefined, {
-      weekday: "long",
-      month: "long",
-      day: "numeric",
-    });
-    list.replaceChildren();
-    const events = cashFlowCalendarData.events.filter(
-      (event) => event.date === cashFlowCalendarSelectedDate,
-    );
-    if (events.length === 0) {
-      const empty = document.createElement("li");
-      empty.className = "text-slate-500";
-      empty.textContent = "No scheduled cash flows for this day.";
-      list.appendChild(empty);
-      return;
-    }
-    for (const event of events) {
-      const item = document.createElement("li");
-      item.className =
-        "flex items-start justify-between gap-3 rounded-lg bg-slate-950/70 px-3 py-2";
-      const label = document.createElement("span");
-      label.className = "min-w-0 text-slate-200";
-      label.textContent = `${event.label} · ${event.frequency}`;
-      const amount = document.createElement("span");
-      amount.className =
-        `shrink-0 font-semibold ${event.type === "income" ? "text-emerald-300" : "text-rose-300"}`;
-      amount.textContent =
-        `${event.type === "income" ? "+" : "−"}${formatKES(event.amount)}`;
-      item.append(label, amount);
-      list.appendChild(item);
-    }
-  }
-
-  function changeCashFlowCalendarMonth(offset) {
-    if (!cashFlowCalendarData) return;
-    const rangeStart = new Date(`${cashFlowCalendarData.startDate}T00:00:00`);
-    const rangeEnd = new Date(`${cashFlowCalendarData.endDate}T00:00:00`);
-    const maxOffset =
-      (rangeEnd.getFullYear() - rangeStart.getFullYear()) * 12 +
-      rangeEnd.getMonth() -
-      rangeStart.getMonth();
-    cashFlowCalendarMonthOffset = Math.min(
-      maxOffset,
-      Math.max(0, cashFlowCalendarMonthOffset + offset),
-    );
-    const firstMonth = new Date(
-      rangeStart.getFullYear(),
-      rangeStart.getMonth() + cashFlowCalendarMonthOffset,
-      1,
-    );
-    const selectedDay =
-      cashFlowCalendarMonthOffset === 0 ? rangeStart.getDate() : 1;
-    cashFlowCalendarSelectedDate = dateOnly(
-      new Date(
-        firstMonth.getFullYear(),
-        firstMonth.getMonth(),
-        selectedDay,
-      ),
-    );
-    renderCashFlowCalendarMonth();
-  }
-
-function resetInactivityTimer() {
-  if (authToken) {
-    startInactivityTracker();
-  }
-}
-
-document.addEventListener("DOMContentLoaded", () => {
   // Auth Submit
   document
     .getElementById("auth-form")
@@ -320,10 +94,15 @@ document.addEventListener("DOMContentLoaded", () => {
         }
       }
     });
-  ["csv-date-column", "csv-amount-column", "csv-description-column", "csv-direction", "csv-date-format"]
-    .forEach((id) =>
-      document.getElementById(id)?.addEventListener("change", renderCsvPreview),
-    );
+  [
+    "csv-date-column",
+    "csv-amount-column",
+    "csv-description-column",
+    "csv-direction",
+    "csv-date-format",
+  ].forEach((id) =>
+    document.getElementById(id)?.addEventListener("change", renderCsvPreview),
+  );
 
   // Chat Submit
   document
@@ -350,6 +129,229 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 });
+
+// Auto-Logout Inactivity Logic
+function startInactivityTracker() {
+  if (inactivityTimer) clearTimeout(inactivityTimer);
+  if (authToken) {
+    inactivityTimer = setTimeout(() => {
+      alert(
+        "Security Alert: You have been logged out due to 20 minutes of inactivity.",
+      );
+      logout();
+    }, INACTIVITY_TIMEOUT_MS);
+  }
+}
+
+function resetInactivityTimer() {
+  if (authToken) {
+    startInactivityTracker();
+  }
+}
+
+function renderCashFlowCalendar(calendar) {
+  cashFlowCalendarData = calendar || {
+    startDate: new Date().toISOString().slice(0, 10),
+    endDate: new Date().toISOString().slice(0, 10),
+    events: [],
+    next30Days: { income: "0.00", expenses: "0.00", net: "0.00" },
+  };
+  cashFlowCalendarMonthOffset = 0;
+  cashFlowCalendarSelectedDate = cashFlowCalendarData.startDate;
+  const range = document.getElementById("cash-flow-calendar-range");
+  if (range) {
+    range.textContent = cashFlowCalendarData.sample
+      ? "Illustrative sample schedule · not your financial records"
+      : `Expected events from ${cashFlowCalendarData.startDate} through ${cashFlowCalendarData.endDate}`;
+  }
+  document.getElementById("calendar-inflow-total").textContent = formatKES(
+    cashFlowCalendarData.next30Days?.income,
+  );
+  document.getElementById("calendar-outflow-total").textContent = formatKES(
+    cashFlowCalendarData.next30Days?.expenses,
+  );
+  const net = Number(cashFlowCalendarData.next30Days?.net || 0);
+  const netElement = document.getElementById("calendar-net-total");
+  netElement.textContent = `${net > 0 ? "+" : ""}${formatKES(net)}`;
+  netElement.className = `mt-1 text-xs font-bold ${net > 0 ? "text-emerald-300" : net < 0 ? "text-rose-300" : "text-white"}`;
+  renderCashFlowCalendarMonth();
+}
+
+function dateOnly(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function renderCashFlowCalendarMonth() {
+  const grid = document.getElementById("cash-flow-calendar-grid");
+  const monthLabel = document.getElementById("cash-flow-calendar-month");
+  const previous = document.getElementById("calendar-previous-month");
+  const next = document.getElementById("calendar-next-month");
+  if (!grid || !cashFlowCalendarData) return;
+
+  const rangeStart = new Date(`${cashFlowCalendarData.startDate}T00:00:00`);
+  const rangeEnd = new Date(`${cashFlowCalendarData.endDate}T00:00:00`);
+  const firstRangeMonth = new Date(
+    rangeStart.getFullYear(),
+    rangeStart.getMonth(),
+    1,
+  );
+  const selectedMonth = new Date(
+    firstRangeMonth.getFullYear(),
+    firstRangeMonth.getMonth() + cashFlowCalendarMonthOffset,
+    1,
+  );
+  const lastRangeMonth = new Date(
+    rangeEnd.getFullYear(),
+    rangeEnd.getMonth(),
+    1,
+  );
+  const maxOffset =
+    (lastRangeMonth.getFullYear() - firstRangeMonth.getFullYear()) * 12 +
+    lastRangeMonth.getMonth() -
+    firstRangeMonth.getMonth();
+  monthLabel.textContent = selectedMonth.toLocaleDateString(undefined, {
+    month: "long",
+    year: "numeric",
+  });
+  previous.disabled = cashFlowCalendarMonthOffset <= 0;
+  next.disabled = cashFlowCalendarMonthOffset >= maxOffset;
+  previous.classList.toggle("opacity-40", previous.disabled);
+  next.classList.toggle("opacity-40", next.disabled);
+  grid.replaceChildren();
+
+  const firstDay = new Date(
+    selectedMonth.getFullYear(),
+    selectedMonth.getMonth(),
+    1,
+  );
+  const mondayFirstOffset = (firstDay.getDay() + 6) % 7;
+  const monthDays = new Date(
+    selectedMonth.getFullYear(),
+    selectedMonth.getMonth() + 1,
+    0,
+  ).getDate();
+  const rowCount = Math.ceil((mondayFirstOffset + monthDays) / 7);
+  const today = dateOnly(new Date());
+  for (let cell = 0; cell < rowCount * 7; cell += 1) {
+    const day = cell - mondayFirstOffset + 1;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className =
+      "relative min-h-11 rounded-lg border border-slate-800 bg-slate-950/60 p-1 text-xs text-slate-300 disabled:cursor-default disabled:opacity-25";
+    if (day < 1 || day > monthDays) {
+      button.disabled = true;
+      button.setAttribute("aria-hidden", "true");
+      grid.appendChild(button);
+      continue;
+    }
+
+    const date = dateOnly(
+      new Date(selectedMonth.getFullYear(), selectedMonth.getMonth(), day),
+    );
+    const dateEvents = cashFlowCalendarData.events.filter(
+      (event) => event.date === date,
+    );
+    const inRange =
+      date >= cashFlowCalendarData.startDate &&
+      date <= cashFlowCalendarData.endDate;
+    button.disabled = !inRange;
+    button.setAttribute(
+      "aria-label",
+      `${date}${dateEvents.length ? `, ${dateEvents.length} scheduled event${dateEvents.length === 1 ? "" : "s"}` : ""}`,
+    );
+    if (date === today) {
+      button.classList.add("border-indigo-400", "text-white");
+    }
+    if (date === cashFlowCalendarSelectedDate) {
+      button.classList.add("bg-indigo-600/30", "ring-1", "ring-indigo-400");
+    }
+    const dayNumber = document.createElement("span");
+    dayNumber.textContent = String(day);
+    button.appendChild(dayNumber);
+    if (dateEvents.length) {
+      const markers = document.createElement("span");
+      markers.className = "mt-1 flex justify-center gap-0.5";
+      for (const type of ["income", "expense"]) {
+        if (!dateEvents.some((event) => event.type === type)) continue;
+        const marker = document.createElement("span");
+        marker.className = `h-1 w-1 rounded-full ${type === "income" ? "bg-emerald-400" : "bg-rose-400"}`;
+        marker.setAttribute("aria-hidden", "true");
+        markers.appendChild(marker);
+      }
+      button.appendChild(markers);
+    }
+    button.addEventListener("click", () => {
+      cashFlowCalendarSelectedDate = date;
+      renderCashFlowCalendarMonth();
+    });
+    grid.appendChild(button);
+  }
+  renderCashFlowSelectedDate();
+}
+
+function renderCashFlowSelectedDate() {
+  const heading = document.getElementById("cash-flow-selected-date");
+  const list = document.getElementById("cash-flow-selected-events");
+  if (!heading || !list || !cashFlowCalendarData) return;
+  const selected = new Date(`${cashFlowCalendarSelectedDate}T00:00:00`);
+  heading.textContent = selected.toLocaleDateString(undefined, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  });
+  list.replaceChildren();
+  const events = cashFlowCalendarData.events.filter(
+    (event) => event.date === cashFlowCalendarSelectedDate,
+  );
+  if (events.length === 0) {
+    const empty = document.createElement("li");
+    empty.className = "text-slate-500";
+    empty.textContent = "No scheduled cash flows for this day.";
+    list.appendChild(empty);
+    return;
+  }
+  for (const event of events) {
+    const item = document.createElement("li");
+    item.className =
+      "flex items-start justify-between gap-3 rounded-lg bg-slate-950/70 px-3 py-2";
+    const label = document.createElement("span");
+    label.className = "min-w-0 text-slate-200";
+    label.textContent = `${event.label} · ${event.frequency}`;
+    const amount = document.createElement("span");
+    amount.className = `shrink-0 font-semibold ${event.type === "income" ? "text-emerald-300" : "text-rose-300"}`;
+    amount.textContent = `${event.type === "income" ? "+" : "−"}${formatKES(event.amount)}`;
+    item.append(label, amount);
+    list.appendChild(item);
+  }
+}
+
+function changeCashFlowCalendarMonth(offset) {
+  if (!cashFlowCalendarData) return;
+  const rangeStart = new Date(`${cashFlowCalendarData.startDate}T00:00:00`);
+  const rangeEnd = new Date(`${cashFlowCalendarData.endDate}T00:00:00`);
+  const maxOffset =
+    (rangeEnd.getFullYear() - rangeStart.getFullYear()) * 12 +
+    rangeEnd.getMonth() -
+    rangeStart.getMonth();
+  cashFlowCalendarMonthOffset = Math.min(
+    maxOffset,
+    Math.max(0, cashFlowCalendarMonthOffset + offset),
+  );
+  const firstMonth = new Date(
+    rangeStart.getFullYear(),
+    rangeStart.getMonth() + cashFlowCalendarMonthOffset,
+    1,
+  );
+  const selectedDay =
+    cashFlowCalendarMonthOffset === 0 ? rangeStart.getDate() : 1;
+  cashFlowCalendarSelectedDate = dateOnly(
+    new Date(firstMonth.getFullYear(), firstMonth.getMonth(), selectedDay),
+  );
+  renderCashFlowCalendarMonth();
+}
 
 function formatKES(amount) {
   const numeric = parseFloat(amount) || 0;
@@ -526,6 +528,7 @@ function setLoggedInState(user) {
     avatarBadge.innerText = initial;
   }
 }
+
 function logout() {
   if (inactivityTimer) clearTimeout(inactivityTimer);
   fetch("/api/auth/logout", { method: "POST" }).catch((err) =>
@@ -597,9 +600,7 @@ async function purgeAccount() {
     document.getElementById("user-nav-profile").classList.add("hidden");
     document.getElementById("auth-nav-buttons").classList.remove("hidden");
     showView("landing");
-    document
-      .querySelector("#auth-nav-buttons button")
-      ?.focus();
+    document.querySelector("#auth-nav-buttons button")?.focus();
     showToast("Your account and associated records were deleted.");
   } catch (err) {
     feedback.textContent =
@@ -619,7 +620,9 @@ function clearPrivateClientState() {
   chatHistoryEnabled = false;
   document.getElementById("squeezed-chat-panel")?.classList.add("hidden");
   document.getElementById("squeezed-chat-panel")?.removeAttribute("aria-modal");
-  document.getElementById("floating-copilot-badge")?.classList.remove("hidden");
+  document
+    .getElementById("floating-copilot-badge")
+    ?.classList.remove("hidden");
   document
     .getElementById("floating-copilot-badge")
     ?.setAttribute("aria-expanded", "false");
@@ -643,7 +646,10 @@ function updateChatHistoryControls() {
   }
   document
     .getElementById("delete-all-chat-history")
-    ?.classList.toggle("hidden", !chatHistoryEnabled || chatHistorySessions.length === 0);
+    ?.classList.toggle(
+      "hidden",
+      !chatHistoryEnabled || chatHistorySessions.length === 0,
+    );
 }
 
 async function loadChatHistoryPreference() {
@@ -659,14 +665,17 @@ async function loadChatHistoryPreference() {
     return;
   }
   try {
-    const result = await readApiResponse(await fetch("/api/ai/chat-preferences"));
+    const result = await readApiResponse(
+      await fetch("/api/ai/chat-preferences"),
+    );
     chatHistoryEnabled = result.data.saveHistory === true;
     if (checkbox) checkbox.checked = chatHistoryEnabled;
     updateChatHistoryControls();
     feedback?.classList.add("hidden");
   } catch (err) {
     if (feedback) {
-      feedback.textContent = err.message || "Could not load chat privacy settings.";
+      feedback.textContent =
+        err.message || "Could not load chat privacy settings.";
       feedback.classList.remove("hidden");
     }
   }
@@ -681,7 +690,9 @@ async function updateChatHistoryPreference() {
   if (
     !requestedValue &&
     chatHistoryEnabled &&
-    !window.confirm("Turn off saved history and permanently delete all saved conversations?")
+    !window.confirm(
+      "Turn off saved history and permanently delete all saved conversations?",
+    )
   ) {
     checkbox.checked = true;
     return;
@@ -713,7 +724,8 @@ async function updateChatHistoryPreference() {
     renderArchivedSessions();
   } catch (err) {
     checkbox.checked = chatHistoryEnabled;
-    feedback.textContent = err.message || "Could not update chat privacy settings.";
+    feedback.textContent =
+      err.message || "Could not update chat privacy settings.";
     feedback.classList.remove("hidden");
   } finally {
     checkbox.disabled = !authToken || demoMode;
@@ -732,7 +744,9 @@ function clearLegacyLocalData() {
 function skipCashSetup() {
   document.getElementById("onboard-stage-2").classList.add("hidden");
   document.getElementById("onboard-stage-3").classList.remove("hidden");
-  document.getElementById("dot-3").classList.replace("bg-slate-800", "bg-indigo-600");
+  document
+    .getElementById("dot-3")
+    .classList.replace("bg-slate-800", "bg-indigo-600");
 }
 
 function finishOnboardingWithoutFlow() {
@@ -868,8 +882,7 @@ async function loadDashboardData() {
   }
 
   try {
-    const res = await fetch("/api/ai/recommendations", {
-    });
+    const res = await fetch("/api/ai/recommendations", {});
     const result = await res.json();
 
     if (!res.ok || result.status !== "success") {
@@ -880,8 +893,7 @@ async function loadDashboardData() {
       document.getElementById("dashboard-load-error")?.classList.add("hidden");
       loading?.classList.add("hidden");
       const { metrics, aiRecommendations } = result.data;
-      chatHistoryEnabled =
-        result.data.chatPreferences?.saveHistory === true;
+      chatHistoryEnabled = result.data.chatPreferences?.saveHistory === true;
       updateChatHistoryControls();
       currentRecords = {
         accounts: result.data.accounts || [],
@@ -911,8 +923,8 @@ async function loadDashboardData() {
       );
       const monthlyExpenses = parseFloat(
         metrics.calculated?.monthlyRecurringExpenses ??
-          (Number(metrics.calculated?.monthlyExpenses ?? 0) -
-            Number(metrics.calculated?.monthlyDebtRepayments ?? 0)),
+          Number(metrics.calculated?.monthlyExpenses ?? 0) -
+            Number(metrics.calculated?.monthlyDebtRepayments ?? 0),
       );
       const monthlyDebtPayments = parseFloat(
         metrics.calculated?.monthlyDebtRepayments ?? 0,
@@ -928,11 +940,12 @@ async function loadDashboardData() {
       const confidence = metrics.calculated
         ? metrics.calculated.dataConfidenceScore
         : 100;
-      document.getElementById("dashboard-empty-state")?.classList.toggle(
-        "hidden",
-        metrics.facts.accountCount > 0 &&
-          metrics.facts.obligationCount > 0,
-      );
+      document
+        .getElementById("dashboard-empty-state")
+        ?.classList.toggle(
+          "hidden",
+          metrics.facts.accountCount > 0 && metrics.facts.obligationCount > 0,
+        );
 
       // Update Cards
       document.getElementById("card-liquid").innerText =
@@ -1025,10 +1038,30 @@ function renderDemoDashboard() {
   endDateObject.setUTCDate(endDateObject.getUTCDate() + 89);
   const endDate = endDateObject.toISOString().slice(0, 10);
   const sampleSchedules = [
-    { day: 3, label: "Sample client payment", type: "income", amount: "15000.00" },
-    { day: 8, label: "Sample workspace rent", type: "expense", amount: "7500.00" },
-    { day: 20, label: "Sample project milestone", type: "income", amount: "5000.00" },
-    { day: 26, label: "Sample internet bill", type: "expense", amount: "2500.00" },
+    {
+      day: 3,
+      label: "Sample client payment",
+      type: "income",
+      amount: "15000.00",
+    },
+    {
+      day: 8,
+      label: "Sample workspace rent",
+      type: "expense",
+      amount: "7500.00",
+    },
+    {
+      day: 20,
+      label: "Sample project milestone",
+      type: "income",
+      amount: "5000.00",
+    },
+    {
+      day: 26,
+      label: "Sample internet bill",
+      type: "expense",
+      amount: "2500.00",
+    },
   ];
   const startMonth = new Date(`${startDate}T00:00:00.000Z`);
   const sampleEvents = [];
@@ -1092,7 +1125,9 @@ function renderDemoDashboard() {
     `${formatKES(monthlyShortfall)} shortfall`;
   document.getElementById("monthly-flow-breakdown").innerText =
     `${formatKES(monthlyIncome)} income · ${formatKES(monthlyExpenses)} expenses · ${formatKES(0)} debt payments / month`;
-  document.getElementById("financial-records-section").classList.add("hidden");
+  document
+    .getElementById("financial-records-section")
+    .classList.add("hidden");
   document.getElementById("card-runway").innerText = `${runway} Months`;
   document.getElementById("confidence-badge").innerText =
     "Sample figures · not your data";
@@ -1285,14 +1320,12 @@ function renderFinancialRecords() {
               : "");
         } else if (type === "debt") {
           label.textContent = "Debt";
-          detail.textContent =
-            `${formatKES(record.total_outstanding)} outstanding · ${formatKES(record.minimum_monthly_payment)} monthly payment`;
+          detail.textContent = `${formatKES(record.total_outstanding)} outstanding · ${formatKES(record.minimum_monthly_payment)} monthly payment`;
         } else {
           const amount = Number(record.amount);
           label.textContent =
             record.merchant_name?.trim() || "Imported transaction";
-          detail.textContent =
-            `${String(record.date).slice(0, 10)} · ${amount < 0 ? "Expense" : "Income"} · ${formatKES(Math.abs(amount))}`;
+          detail.textContent = `${String(record.date).slice(0, 10)} · ${amount < 0 ? "Expense" : "Income"} · ${formatKES(Math.abs(amount))}`;
         }
         summary.append(label, detail);
 
@@ -1330,20 +1363,31 @@ function accountCategoryLabel(category) {
       bank: "Bank",
       cash: "Physical cash",
       loan: "Loan account (excluded from cash)",
-    }[category] ||
-    "Cash pool"
+    }[category] || "Cash pool"
   );
 }
 
 function resetDataModal() {
   editingRecord = null;
   dataModalSavedIds = { account: null, obligation: null, debt: null };
-  ["form-add-account", "form-add-obligation", "form-add-debt"].forEach((id) => {
-    const form = document.getElementById(id);
-    form?.reset();
-    if (form) form.classList.remove("hidden");
-  });
-  document.getElementById("data-modal-create-actions").classList.remove("hidden");
+  ["form-add-account", "form-add-obligation", "form-add-debt"].forEach(
+    (id) => {
+      const form = document.getElementById(id);
+      form?.reset();
+      if (form) form.classList.remove("hidden");
+    },
+  );
+  const smsInput = document.getElementById("sms-parser-input");
+  if (smsInput) smsInput.value = "";
+  const smsStatus = document.getElementById("sms-parser-status");
+  if (smsStatus) {
+    smsStatus.className = "text-[11px] text-slate-400";
+    smsStatus.textContent =
+      "Parses amount, direction & date locally in your browser.";
+  }
+  document
+    .getElementById("data-modal-create-actions")
+    .classList.remove("hidden");
   document.getElementById("data-modal-feedback").textContent = "";
   document.getElementById("data-modal-feedback").classList.add("hidden");
   document.getElementById("data-modal-guidance").textContent =
@@ -1364,8 +1408,7 @@ function resetDataModal() {
   document.getElementById("account-form-title").textContent =
     "1. Required: Current Cash Balance";
   document.getElementById("account-form-save").classList.add("hidden");
-  document.getElementById("account-form-submit").textContent =
-    "Save Cash Pool";
+  document.getElementById("account-form-submit").textContent = "Save Cash Pool";
   document.getElementById("obligation-form-title").textContent =
     "2. Optional: Income or Expenses";
   document.getElementById("obligation-form-save").classList.add("hidden");
@@ -1374,24 +1417,36 @@ function resetDataModal() {
     "3. Optional: Outstanding Debt";
   document.getElementById("debt-form-save").classList.add("hidden");
   document.getElementById("debt-form-submit").textContent = "Save Debt";
-  ["form-add-account", "form-add-obligation", "form-add-debt", "form-edit-transaction"]
-    .forEach((id) => {
-      document.getElementById(`${id}-feedback`).textContent = "";
-    });
+  [
+    "form-add-account",
+    "form-add-obligation",
+    "form-add-debt",
+    "form-edit-transaction",
+  ].forEach((id) => {
+    document.getElementById(`${id}-feedback`).textContent = "";
+  });
   updateExpectedDateRequirement("ob-frequency", "ob-expected-date");
 }
 
 function openEditRecord(type, id) {
   const record = currentRecords[
-    { account: "accounts", obligation: "obligations", debt: "debts", transaction: "transactions" }[type]
+    {
+      account: "accounts",
+      obligation: "obligations",
+      debt: "debts",
+      transaction: "transactions",
+    }[type]
   ]?.find((item) => String(item.id) === String(id));
   if (!record) {
-    showToast("That record is no longer available. Refresh the dashboard and try again.");
+    showToast(
+      "That record is no longer available. Refresh the dashboard and try again.",
+    );
     return;
   }
   resetDataModal();
   editingRecord = { type, id };
-  document.getElementById("data-modal-title").textContent = "Edit financial record";
+  document.getElementById("data-modal-title").textContent =
+    "Edit financial record";
   document.getElementById("data-modal-guidance").textContent =
     "Update the selected record. Accurate balances and schedules help the dashboard prioritize financial guidance.";
   document.getElementById("data-modal-create-actions").classList.add("hidden");
@@ -1402,7 +1457,9 @@ function openEditRecord(type, id) {
     transaction: "form-edit-transaction",
   };
   for (const [recordType, formId] of Object.entries(formIds)) {
-    document.getElementById(formId).classList.toggle("hidden", recordType !== type);
+    document
+      .getElementById(formId)
+      .classList.toggle("hidden", recordType !== type);
   }
 
   if (type === "account") {
@@ -1412,8 +1469,10 @@ function openEditRecord(type, id) {
     document.getElementById("acc-category").value = record.account_category;
     document.getElementById("acc-balance").value = record.current_balance;
   } else if (type === "obligation") {
-    document.getElementById("obligation-form-title").textContent = "Edit cash flow";
-    document.getElementById("obligation-form-submit").textContent = "Save changes";
+    document.getElementById("obligation-form-title").textContent =
+      "Edit cash flow";
+    document.getElementById("obligation-form-submit").textContent =
+      "Save changes";
     document.getElementById("obligation-form-save").classList.remove("hidden");
     document.getElementById("ob-name").required = true;
     document.getElementById("ob-amount").required = true;
@@ -1421,8 +1480,9 @@ function openEditRecord(type, id) {
     document.getElementById("ob-amount").value = record.amount;
     document.getElementById("ob-type").value = record.type;
     document.getElementById("ob-frequency").value = record.frequency;
-    document.getElementById("ob-expected-date").value =
-      String(record.next_expected_date || "").slice(0, 10);
+    document.getElementById("ob-expected-date").value = String(
+      record.next_expected_date || "",
+    ).slice(0, 10);
     updateExpectedDateRequirement("ob-frequency", "ob-expected-date");
   } else if (type === "debt") {
     document.getElementById("debt-form-title").textContent = "Edit debt";
@@ -1434,11 +1494,11 @@ function openEditRecord(type, id) {
     document.getElementById("debt-balance").value = record.total_outstanding;
     document.getElementById("debt-min-payment").value =
       record.minimum_monthly_payment;
-    document.getElementById("debt-due-day").value =
-      record.due_date_monthly || 1;
+    document.getElementById("debt-due-day").value = record.due_date_monthly || 1;
   } else {
-    document.getElementById("transaction-date").value =
-      String(record.date).slice(0, 10);
+    document.getElementById("transaction-date").value = String(
+      record.date,
+    ).slice(0, 10);
     document.getElementById("transaction-amount").value = record.amount;
     document.getElementById("transaction-description").value =
       record.merchant_name || "";
@@ -1493,14 +1553,11 @@ function updateScenarioSimulation() {
   // Compute Adjusted Financials
   const adjustedCash = baseLiquidCash - purchaseCost;
   const adjustedExpenses = baseMonthlyExpenses * (1 - cutPercent / 100);
-  const netAdjustedBurn =
-    adjustedExpenses - baseMonthlyIncome - newInflow;
+  const netAdjustedBurn = adjustedExpenses - baseMonthlyIncome - newInflow;
   const safeToSpendBeforePurchase = Math.max(
     0,
-    Math.min(
-      baseLiquidCash,
-      baseLiquidCash - netAdjustedBurn,
-    ) - adjustedExpenses,
+    Math.min(baseLiquidCash, baseLiquidCash - netAdjustedBurn) -
+      adjustedExpenses,
   );
   const purchaseAssessment = document.getElementById(
     "sim-purchase-assessment",
@@ -1596,6 +1653,7 @@ function updateScenarioSimulation() {
     sim90,
   );
 }
+
 function resetSimulator() {
   document.getElementById("slider-purchase").value = 0;
   document.getElementById("slider-cut").value = 0;
@@ -1737,7 +1795,8 @@ function resetCsvImport() {
   document.getElementById("csv-feedback").textContent = "";
   document.getElementById("csv-feedback").classList.add("hidden");
   document.getElementById("csv-import-button").disabled = false;
-  document.getElementById("csv-import-button").textContent = "Parse CSV locally";
+  document.getElementById("csv-import-button").textContent =
+    "Parse CSV locally";
   document.getElementById("csv-import-button").classList.remove("hidden");
   document.getElementById("csv-convert-button").classList.add("hidden");
   document.getElementById("csv-confirm-button").disabled = false;
@@ -1781,11 +1840,15 @@ function handleStatementFileSelection() {
   document.getElementById("csv-import-button").classList.add("hidden");
   if (["pdf", "xls", "xlsx"].includes(extension)) {
     document.getElementById("csv-convert-button").classList.remove("hidden");
-    showCsvFeedback("Imports accept CSV files only. Convert this PDF or Excel statement to CSV locally before reviewing it.");
+    showCsvFeedback(
+      "Imports accept CSV files only. Convert this PDF or Excel statement to CSV locally before reviewing it.",
+    );
     return;
   }
   document.getElementById("csv-convert-button").classList.add("hidden");
-  showCsvFeedback("This system imports CSV files only and can convert PDF or Excel files to CSV. Convert this file to CSV with another tool, then select it here.");
+  showCsvFeedback(
+    "This system imports CSV files only and can convert PDF or Excel files to CSV. Convert this file to CSV with another tool, then select it here.",
+  );
 }
 
 async function previewLocalStatement() {
@@ -1799,7 +1862,9 @@ async function previewLocalStatement() {
   document.getElementById("csv-preview-panel").classList.add("hidden");
   document.getElementById("csv-confirm-button").disabled = true;
   if (!fileInput.files.length) {
-    showCsvFeedback("Select a CSV file to continue. PDF and Excel files must be converted to CSV first.");
+    showCsvFeedback(
+      "Select a CSV file to continue. PDF and Excel files must be converted to CSV first.",
+    );
     return;
   }
   const file = fileInput.files[0];
@@ -1840,7 +1905,9 @@ async function previewLocalStatement() {
     );
     if (parseId !== statementParseId) return;
     if (!rows.length) {
-      showCsvFeedback("No transaction rows were found. Check that the file contains tabular transaction data.");
+      showCsvFeedback(
+        "No transaction rows were found. Check that the file contains tabular transaction data.",
+      );
       return;
     }
     if (rows.length > 1000) {
@@ -1849,24 +1916,34 @@ async function previewLocalStatement() {
     }
     const fields = Object.keys(rows[0] || {});
     if (!fields.length) {
-      showCsvFeedback("The statement has no usable columns. Check its layout and try again.");
+      showCsvFeedback(
+        "The statement has no usable columns. Check its layout and try again.",
+      );
       return;
     }
     pendingCsvRows = rows;
     populateCsvColumnOptions(fields);
     const records = getCsvPreviewRecords();
-    const validCount = records.filter((record) => record.date && record.amount !== null).length;
+    const validCount = records.filter(
+      (record) => record.date && record.amount !== null,
+    ).length;
     if (validCount === 0) {
       pendingCsvRows = null;
-      throw new Error("No transactions could be validated. Check the statement format and date/amount columns, or upload a text-based PDF/CSV export.");
+      throw new Error(
+        "No transactions could be validated. Check the statement format and date/amount columns, or upload a text-based PDF/CSV export.",
+      );
     }
     if (validCount < Math.ceil(records.length / 2)) {
       pendingCsvRows = null;
-      throw new Error(`Only ${validCount} of ${records.length} rows could be read as transactions. The document may have an unsupported layout or poor scan quality; no preview was created.`);
+      throw new Error(
+        `Only ${validCount} of ${records.length} rows could be read as transactions. The document may have an unsupported layout or poor scan quality; no preview was created.`,
+      );
     }
     document.getElementById("csv-file-password").value = "";
     document.getElementById("csv-password-panel").classList.add("hidden");
-    document.getElementById("csv-ocr-warning").classList.toggle("hidden", !statementImportUsedOcr);
+    document
+      .getElementById("csv-ocr-warning")
+      .classList.toggle("hidden", !statementImportUsedOcr);
     document.getElementById("csv-preview-panel").classList.remove("hidden");
     renderCsvPreview();
   } catch (error) {
@@ -1877,7 +1954,11 @@ async function previewLocalStatement() {
       document.getElementById("csv-progress").classList.add("hidden");
       parseButton.disabled = false;
       parseButton.removeAttribute("aria-busy");
-      if (document.getElementById("csv-password-panel").classList.contains("hidden")) {
+      if (
+        document
+          .getElementById("csv-password-panel")
+          .classList.contains("hidden")
+      ) {
         parseButton.textContent = "Parse CSV locally";
       }
     }
@@ -1899,7 +1980,9 @@ async function convertSelectedStatementToCsv() {
   }
   const extension = file.name.split(".").pop().toLowerCase();
   if (!["pdf", "xls", "xlsx"].includes(extension)) {
-    showCsvFeedback("Only PDF and Excel files can be converted here. Select a CSV to import.");
+    showCsvFeedback(
+      "Only PDF and Excel files can be converted here. Select a CSV to import.",
+    );
     return;
   }
 
@@ -1932,17 +2015,25 @@ async function convertSelectedStatementToCsv() {
     );
     if (parseId !== statementParseId) return;
     if (!rows.length || !Object.keys(rows[0] || {}).length) {
-      throw new Error("No usable transaction table was found. Check the document layout and try again.");
+      throw new Error(
+        "No usable transaction table was found. Check the document layout and try again.",
+      );
     }
     if (!statementRowsHaveUsableTransactions(rows)) {
-      throw new Error("The document did not contain enough readable transaction dates and amounts to create a reliable CSV. Export a CSV statement from your provider or check the document layout.");
+      throw new Error(
+        "The document did not contain enough readable transaction dates and amounts to create a reliable CSV. Export a CSV statement from your provider or check the document layout.",
+      );
     }
     if (typeof Papa === "undefined") {
-      throw new Error("The local CSV parser did not load. Refresh the page and try again.");
+      throw new Error(
+        "The local CSV parser did not load. Refresh the page and try again.",
+      );
     }
     const csv = Papa.unparse(rows);
     if (!csv.trim()) {
-      throw new Error("The document did not produce any CSV data. Check its layout and try again.");
+      throw new Error(
+        "The document did not produce any CSV data. Check its layout and try again.",
+      );
     }
     const outputName = `${file.name.replace(/\.(pdf|xls|xlsx)$/i, "")}.csv`;
     const convertedFile = new File([csv], outputName, { type: "text/csv" });
@@ -1968,9 +2059,12 @@ async function convertSelectedStatementToCsv() {
     await previewLocalStatement();
     if (fileInput.files[0]?.name === outputName) {
       statementImportUsedOcr = convertedWithOcr;
-      document.getElementById("csv-ocr-warning").classList.toggle("hidden", !convertedWithOcr);
+      document
+        .getElementById("csv-ocr-warning")
+        .classList.toggle("hidden", !convertedWithOcr);
       const status = document.getElementById("csv-conversion-status");
-      document.getElementById("csv-conversion-message").textContent = `Converted locally to ${outputName}. Download the CSV or review the selected rows below; verify all values before importing.`;
+      document.getElementById("csv-conversion-message").textContent =
+        `Converted locally to ${outputName}. Download the CSV or review the selected rows below; verify all values before importing.`;
       status.classList.remove("hidden");
     }
   } catch (error) {
@@ -1981,7 +2075,9 @@ async function convertSelectedStatementToCsv() {
       document.getElementById("csv-progress").classList.add("hidden");
       convertButton.disabled = false;
       convertButton.removeAttribute("aria-busy");
-      convertButton.textContent = document.getElementById("csv-password-panel").classList.contains("hidden")
+      convertButton.textContent = document
+        .getElementById("csv-password-panel")
+        .classList.contains("hidden")
         ? "Convert PDF or Excel to CSV"
         : "Unlock and convert to CSV";
     }
@@ -1992,21 +2088,31 @@ function showStatementFileError(error, action) {
   if (error.code === "MODERN_EXCEL_ENCRYPTION_UNSUPPORTED") {
     document.getElementById("csv-file-password").value = "";
     document.getElementById("csv-password-panel").classList.add("hidden");
-    showCsvFeedback("This password-protected Excel format cannot be unlocked in the browser. Save an unlocked copy or export it as CSV. The password was not uploaded.");
+    showCsvFeedback(
+      "This password-protected Excel format cannot be unlocked in the browser. Save an unlocked copy or export it as CSV. The password was not uploaded.",
+    );
   } else if (error.code === "PASSWORD_REQUIRED") {
     document.getElementById("csv-password-panel").classList.remove("hidden");
-    document.getElementById("csv-convert-button").textContent = "Unlock and convert to CSV";
+    document.getElementById("csv-convert-button").textContent =
+      "Unlock and convert to CSV";
     document.getElementById("csv-file-password").focus();
-    showCsvFeedback("This file is password-protected. Enter its password to continue.");
+    showCsvFeedback(
+      "This file is password-protected. Enter its password to continue.",
+    );
   } else if (error.code === "INCORRECT_PASSWORD") {
     document.getElementById("csv-password-panel").classList.remove("hidden");
     document.getElementById("csv-file-password").value = "";
     document.getElementById("csv-file-password").focus();
-    showCsvFeedback("That password did not unlock the file. Check it and try again.");
+    showCsvFeedback(
+      "That password did not unlock the file. Check it and try again.",
+    );
   } else {
     document.getElementById("csv-file-password").value = "";
     document.getElementById("csv-password-panel").classList.add("hidden");
-    showCsvFeedback(error.message || `Could not ${action} this statement. Check the file format and try again.`);
+    showCsvFeedback(
+      error.message ||
+        `Could not ${action} this statement. Check the file format and try again.`,
+    );
   }
 }
 
@@ -2014,7 +2120,9 @@ async function parseStatementFile(file, password, options = {}) {
   const extension = file.name.split(".").pop().toLowerCase();
   if (extension === "csv") {
     if (typeof Papa === "undefined") {
-      throw new Error("The local CSV parser did not load. Refresh the page and try again.");
+      throw new Error(
+        "The local CSV parser did not load. Refresh the page and try again.",
+      );
     }
     return new Promise((resolve, reject) => {
       Papa.parse(file, {
@@ -2022,9 +2130,17 @@ async function parseStatementFile(file, password, options = {}) {
         skipEmptyLines: "greedy",
         complete(results) {
           if (results.errors.length > 0) {
-            reject(new Error("The CSV could not be read. Check its format and retry."));
+            reject(
+              new Error(
+                "The CSV could not be read. Check its format and retry.",
+              ),
+            );
           } else if (!results.meta.fields?.length || results.data.length === 0) {
-            reject(new Error("The CSV needs a header row and at least one transaction."));
+            reject(
+              new Error(
+                "The CSV needs a header row and at least one transaction.",
+              ),
+            );
           } else {
             resolve(results.data);
           }
@@ -2039,44 +2155,63 @@ async function parseStatementFile(file, password, options = {}) {
   const data = await file.arrayBuffer();
   if (extension === "xls" || extension === "xlsx") {
     if (typeof XLSX === "undefined") {
-      throw new Error("The local Excel parser did not load. Refresh the page and try again.");
+      throw new Error(
+        "The local Excel parser did not load. Refresh the page and try again.",
+      );
     }
     const signature = new Uint8Array(data, 0, Math.min(data.byteLength, 8));
-    const isCompoundFile = signature.length >= 4 &&
-      signature[0] === 0xd0 && signature[1] === 0xcf &&
-      signature[2] === 0x11 && signature[3] === 0xe0;
+    const isCompoundFile =
+      signature.length >= 4 &&
+      signature[0] === 0xd0 &&
+      signature[1] === 0xcf &&
+      signature[2] === 0x11 &&
+      signature[3] === 0xe0;
     if (extension === "xlsx" && isCompoundFile) {
-      const error = new Error("Modern password-protected Excel workbooks are not supported by this browser parser.");
+      const error = new Error(
+        "Modern password-protected Excel workbooks are not supported by this browser parser.",
+      );
       error.code = "MODERN_EXCEL_ENCRYPTION_UNSUPPORTED";
       throw error;
     }
     try {
-      const workbook = XLSX.read(data, { type: "array", password: password || undefined });
+      const workbook = XLSX.read(data, {
+        type: "array",
+        password: password || undefined,
+      });
       const firstSheet = workbook.SheetNames[0];
       if (!firstSheet) throw new Error("The workbook has no worksheets.");
       const rows = XLSX.utils.sheet_to_json(workbook.Sheets[firstSheet], {
         defval: "",
         raw: false,
       });
-      if (!rows.length) throw new Error("The first worksheet has no transaction rows.");
+      if (!rows.length)
+        throw new Error("The first worksheet has no transaction rows.");
       return rows;
     } catch (error) {
       if (extension === "xls" && isCompoundFile) {
         if (!password) {
-          const passwordError = new Error("This Excel file may be password-protected.");
+          const passwordError = new Error(
+            "This Excel file may be password-protected.",
+          );
           passwordError.code = "PASSWORD_REQUIRED";
           throw passwordError;
         }
-        const passwordError = new Error("The password may be incorrect, or this workbook may use an unsupported encryption method.");
+        const passwordError = new Error(
+          "The password may be incorrect, or this workbook may use an unsupported encryption method.",
+        );
         passwordError.code = "INCORRECT_PASSWORD";
         throw passwordError;
       }
-      throw new Error("The Excel file could not be read. It may be damaged or use an unsupported format.");
+      throw new Error(
+        "The Excel file could not be read. It may be damaged or use an unsupported format.",
+      );
     }
   }
 
   if (typeof pdfjsLib === "undefined") {
-    throw new Error("The local PDF parser did not load. Refresh the page and try again.");
+    throw new Error(
+      "The local PDF parser did not load. Refresh the page and try again.",
+    );
   }
   pdfjsLib.GlobalWorkerOptions.workerSrc =
     "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
@@ -2102,7 +2237,9 @@ async function parseStatementFile(file, password, options = {}) {
         .sort((a, b) => b.y - a.y || a.x - b.x);
       const pageRows = [];
       for (const item of textItems) {
-        let row = pageRows.find((candidate) => Math.abs(candidate.y - item.y) <= 3);
+        let row = pageRows.find(
+          (candidate) => Math.abs(candidate.y - item.y) <= 3,
+        );
         if (!row) {
           row = { y: item.y, items: [] };
           pageRows.push(row);
@@ -2144,7 +2281,9 @@ async function parseStatementFile(file, password, options = {}) {
     if (/OCR|pages/i.test(error.message || "")) {
       throw error;
     }
-    throw new Error("The PDF could not be opened or read. It may be damaged, encrypted with an unsupported method, or use an unsupported layout.");
+    throw new Error(
+      "The PDF could not be opened or read. It may be damaged, encrypted with an unsupported method, or use an unsupported layout.",
+    );
   } finally {
     if (loadingTask) await loadingTask.destroy();
   }
@@ -2152,9 +2291,11 @@ async function parseStatementFile(file, password, options = {}) {
 
 function pdfRowsToRecords(gridRows) {
   if (!gridRows.length) return [];
-  const headerHints = /date|time|description|details|narration|particular|amount|debit|credit|withdrawal|deposit|balance/i;
+  const headerHints =
+    /date|time|description|details|narration|particular|amount|debit|credit|withdrawal|deposit|balance/i;
   const firstRow = gridRows[0];
-  const hasHeader = firstRow.filter((cell) => headerHints.test(cell)).length >= 2;
+  const hasHeader =
+    firstRow.filter((cell) => headerHints.test(cell)).length >= 2;
   const headers = hasHeader
     ? firstRow.map((cell, index) => cell || `Column ${index + 1}`)
     : Array.from(
@@ -2167,33 +2308,41 @@ function pdfRowsToRecords(gridRows) {
   });
   return rows
     .filter((row) => row.some((cell) => cell.trim()))
-    .map((row) => Object.fromEntries(
-      headers.map((header, index) => [header, row[index] || ""]),
-    ));
+    .map((row) =>
+      Object.fromEntries(
+        headers.map((header, index) => [header, row[index] || ""]),
+      ),
+    );
 }
 
 function statementRowsHaveUsableTransactions(rows) {
   if (!rows.length) return false;
   const mapping = inferStatementColumns(rows);
   if (!mapping.date || !mapping.amount) return false;
-  const validCount = rows.filter((row) =>
-    parseCsvDate(row[mapping.date]) !== null &&
-    parseCsvAmount(row[mapping.amount]) !== null,
+  const validCount = rows.filter(
+    (row) =>
+      parseCsvDate(row[mapping.date]) !== null &&
+      parseCsvAmount(row[mapping.amount]) !== null,
   ).length;
   return validCount >= Math.ceil(rows.length / 2);
 }
 
 async function recognizePdfTransactions(pdf, options) {
   if (typeof Tesseract === "undefined") {
-    throw new Error("This PDF appears to be scanned. The local OCR engine did not load; refresh the page and try again.");
+    throw new Error(
+      "This PDF appears to be scanned. The local OCR engine did not load; refresh the page and try again.",
+    );
   }
   if (pdf.numPages > 20) {
-    throw new Error("This scanned PDF has more than 20 pages. For privacy and performance, OCR is limited to 20 pages; export the statement as CSV or split the PDF.");
+    throw new Error(
+      "This scanned PDF has more than 20 pages. For privacy and performance, OCR is limited to 20 pages; export the statement as CSV or split the PDF.",
+    );
   }
   options.onOcr?.();
 
   const progress = document.getElementById("csv-progress");
-  progress.textContent = "Loading the local OCR engine and English language data…";
+  progress.textContent =
+    "Loading the local OCR engine and English language data…";
   progress.classList.remove("hidden");
   let worker;
   let activePageNumber = 0;
@@ -2224,7 +2373,9 @@ async function recognizePdfTransactions(pdf, options) {
       renderedPage.height = Math.ceil(viewport.height);
       const renderContext = renderedPage.getContext("2d");
       if (!renderContext) {
-        throw new Error("OCR could not prepare a page image in this browser.");
+        throw new Error(
+          "OCR could not prepare a page image in this browser.",
+        );
       }
       await page.render({ canvasContext: renderContext, viewport }).promise;
       if (pageNumber === 1) {
@@ -2235,7 +2386,9 @@ async function recognizePdfTransactions(pdf, options) {
           willReadFrequently: true,
         });
         if (!summaryContext) {
-          throw new Error("OCR could not prepare the statement summary in this browser.");
+          throw new Error(
+            "OCR could not prepare the statement summary in this browser.",
+          );
         }
         summaryContext.drawImage(
           renderedPage,
@@ -2248,25 +2401,33 @@ async function recognizePdfTransactions(pdf, options) {
           summaryCanvas.width,
           summaryCanvas.height,
         );
-        const summaryResult = await worker.recognize(summaryCanvas, {}, {
-          text: true,
-          blocks: false,
-          hocr: false,
-          tsv: false,
-        });
+        const summaryResult = await worker.recognize(
+          summaryCanvas,
+          {},
+          {
+            text: true,
+            blocks: false,
+            hocr: false,
+            tsv: false,
+          },
+        );
         const summaryText = summaryResult.data.text;
         isMpesaStatement = /M[\s-]*PESA/i.test(summaryText);
         mpesaSummaryTotals = parseMpesaSummaryTotals(summaryText);
         summaryCanvas.width = 0;
         summaryCanvas.height = 0;
       }
-      const cropTop = Math.floor(renderedPage.height * (pageNumber === 1 ? 0.45 : 0.15));
+      const cropTop = Math.floor(
+        renderedPage.height * (pageNumber === 1 ? 0.45 : 0.15),
+      );
       const canvas = document.createElement("canvas");
       canvas.width = renderedPage.width;
       canvas.height = renderedPage.height - cropTop;
       const context = canvas.getContext("2d", { willReadFrequently: true });
       if (!context) {
-        throw new Error("OCR could not prepare a page image in this browser.");
+        throw new Error(
+          "OCR could not prepare a page image in this browser.",
+        );
       }
       context.drawImage(
         renderedPage,
@@ -2281,12 +2442,16 @@ async function recognizePdfTransactions(pdf, options) {
       );
       renderedPage.width = 0;
       renderedPage.height = 0;
-      const result = await worker.recognize(canvas, {}, {
-        text: true,
-        blocks: false,
-        hocr: false,
-        tsv: false,
-      });
+      const result = await worker.recognize(
+        canvas,
+        {},
+        {
+          text: true,
+          blocks: false,
+          hocr: false,
+          tsv: false,
+        },
+      );
       recognizedPages.push(result.data.text);
       canvas.width = 0;
       canvas.height = 0;
@@ -2294,14 +2459,20 @@ async function recognizePdfTransactions(pdf, options) {
 
     const rows = parseOcrStatementTransactions(recognizedPages.join("\n"));
     if (!rows.length) {
-      throw new Error("OCR could not identify transaction rows in this scanned PDF. Try a clearer scan or export the statement as CSV.");
+      throw new Error(
+        "OCR could not identify transaction rows in this scanned PDF. Try a clearer scan or export the statement as CSV.",
+      );
     }
     if (!statementRowsHaveUsableTransactions(rows)) {
-      throw new Error("OCR found text but could not reliably read transaction dates and amounts. Try a clearer scan or export the statement as CSV.");
+      throw new Error(
+        "OCR found text but could not reliably read transaction dates and amounts. Try a clearer scan or export the statement as CSV.",
+      );
     }
     if (isMpesaStatement) {
       if (!mpesaSummaryTotals) {
-        throw new Error("OCR could not read the M-PESA summary totals needed to verify the transaction amounts. No preview was created; export the statement as CSV or try a clearer scan.");
+        throw new Error(
+          "OCR could not read the M-PESA summary totals needed to verify the transaction amounts. No preview was created; export the statement as CSV or try a clearer scan.",
+        );
       }
       const actual = rows.reduce(
         (totals, row) => {
@@ -2318,13 +2489,17 @@ async function recognizePdfTransactions(pdf, options) {
         Math.abs(actual.paidIn - mpesaSummaryTotals.paidIn) > paidInTolerance ||
         Math.abs(actual.paidOut - mpesaSummaryTotals.paidOut) > paidOutTolerance
       ) {
-        throw new Error("OCR read the M-PESA transactions but their totals do not match the statement summary. The amounts may have been misread, so no preview was created. Export as CSV or try a clearer scan.");
+        throw new Error(
+          "OCR read the M-PESA transactions but their totals do not match the statement summary. The amounts may have been misread, so no preview was created. Export as CSV or try a clearer scan.",
+        );
       }
     }
     return rows;
   } catch (error) {
     if (error.message?.startsWith("OCR ")) throw error;
-    throw new Error(`OCR could not process this scanned PDF: ${error.message || "unknown OCR error"}`);
+    throw new Error(
+      `OCR could not process this scanned PDF: ${error.message || "unknown OCR error"}`,
+    );
   } finally {
     if (worker) await worker.terminate();
   }
@@ -2344,14 +2519,20 @@ function parseMpesaSummaryTotals(text) {
 }
 
 function parseOcrStatementTransactions(text) {
-  const datePattern = /\b(?:\d{8}|\d{4}[./-]\d{1,2}[./-]\d{1,2}|\d{4}[.:/-]\d{4}|\d{1,2}[/-]\d{1,2}[/-]\d{4}|\d{1,2}[ -][A-Za-z]{3,9}[ -]\d{4})\b/;
-  const amountPattern = /[+-]?\s*(?:(?:KSh|KES)\s*)?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?/gi;
+  const datePattern =
+    /\b(?:\d{8}|\d{4}[./-]\d{1,2}[./-]\d{1,2}|\d{4}[.:/-]\d{4}|\d{1,2}[/-]\d{1,2}[/-]\d{4}|\d{1,2}[ -][A-Za-z]{3,9}[ -]\d{4})\b/;
+  const amountPattern =
+    /[+-]?\s*(?:(?:KSh|KES)\s*)?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?/gi;
   const transactions = [];
   let current = null;
   for (const rawLine of text.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line) continue;
-    if (/statement period|detailed statement|request date|transaction type|receipt no\.?\s+completion time/i.test(line)) {
+    if (
+      /statement period|detailed statement|request date|transaction type|receipt no\.?\s+completion time/i.test(
+        line,
+      )
+    ) {
       continue;
     }
     const dateMatch = line.match(datePattern);
@@ -2388,22 +2569,30 @@ function parseOcrStatementTransactions(text) {
           : parseOcrMoney(match[0]);
       })
       .filter((amount) => amount !== null);
-    const transactionAmountCandidates = amounts.length > 1
-      ? amounts.slice(0, -1)
-      : [];
-    let amount = transactionAmountCandidates.find((candidate) => candidate !== 0);
+    const transactionAmountCandidates =
+      amounts.length > 1 ? amounts.slice(0, -1) : [];
+    let amount = transactionAmountCandidates.find(
+      (candidate) => candidate !== 0,
+    );
     const description = amountText
       .replace(amountPattern, " ")
       .replace(/\s+/g, " ")
       .trim();
-    if (amount !== undefined && /(?:send money|payment to|transfer to|merchant payment|pay ?bill|buy goods|airtime|withdraw|paid out|charge|fee|purchase|fuliza)/i.test(description)) {
+    if (
+      amount !== undefined &&
+      /(?:send money|payment to|transfer to|merchant payment|pay ?bill|buy goods|airtime|withdraw|paid out|charge|fee|purchase|fuliza)/i.test(
+        description,
+      )
+    ) {
       amount = -Math.abs(amount);
     }
-    return [{
-      Date: transaction.date,
-      Amount: amount ?? "",
-      Description: description.slice(0, 255),
-    }];
+    return [
+      {
+        Date: transaction.date,
+        Amount: amount ?? "",
+        Description: description.slice(0, 255),
+      },
+    ];
   });
 }
 
@@ -2439,16 +2628,16 @@ function invalidateCsvPreview() {
   document.getElementById("csv-feedback").classList.add("hidden");
   document.getElementById("csv-import-button").disabled = false;
   document.getElementById("csv-import-button").removeAttribute("aria-busy");
-  document.getElementById("csv-import-button").textContent = "Parse CSV locally";
+  document.getElementById("csv-import-button").textContent =
+    "Parse CSV locally";
   document.getElementById("csv-import-button").classList.remove("hidden");
   document.getElementById("csv-convert-button").disabled = false;
   document.getElementById("csv-convert-button").removeAttribute("aria-busy");
-  document.getElementById("csv-convert-button").textContent = "Convert PDF or Excel to CSV";
+  document.getElementById("csv-convert-button").textContent =
+    "Convert PDF or Excel to CSV";
   document.getElementById("csv-preview-panel").classList.add("hidden");
   document.getElementById("csv-ocr-warning").classList.add("hidden");
   document.getElementById("csv-confirm-button").disabled = true;
-  document.getElementById("csv-feedback").textContent = "";
-  document.getElementById("csv-feedback").classList.add("hidden");
 }
 
 function clearConvertedCsvDownload() {
@@ -2482,28 +2671,35 @@ function populateCsvColumnOptions(fields) {
   const mapping = inferStatementColumns(pendingCsvRows);
   document.getElementById("csv-date-column").value = mapping.date || "";
   document.getElementById("csv-amount-column").value = mapping.amount || "";
-  document.getElementById("csv-description-column").value = mapping.description || "";
+  document.getElementById("csv-description-column").value =
+    mapping.description || "";
 }
 
 function inferStatementColumns(rows) {
   const fields = Object.keys(rows[0] || {});
-  const dateScores = fields.map((field) => ({
-    field,
-    count: rows.filter((row) => parseCsvDate(row[field]) !== null).length,
-    hint: /date|time|completed/i.test(field) ? 1 : 0,
-  })).sort((a, b) => b.count - a.count || b.hint - a.hint);
-  const amountScores = fields.map((field) => ({
-    field,
-    count: rows.filter((row) => parseCsvAmount(row[field]) !== null).length,
-    hint: /amount|paid.?in|withdraw|debit|credit/i.test(field) ? 1 : 0,
-  })).sort((a, b) => b.count - a.count || b.hint - a.hint);
+  const dateScores = fields
+    .map((field) => ({
+      field,
+      count: rows.filter((row) => parseCsvDate(row[field]) !== null).length,
+      hint: /date|time|completed/i.test(field) ? 1 : 0,
+    }))
+    .sort((a, b) => b.count - a.count || b.hint - a.hint);
+  const amountScores = fields
+    .map((field) => ({
+      field,
+      count: rows.filter((row) => parseCsvAmount(row[field]) !== null).length,
+      hint: /amount|paid.?in|withdraw|debit|credit/i.test(field) ? 1 : 0,
+    }))
+    .sort((a, b) => b.count - a.count || b.hint - a.hint);
   const date = dateScores[0]?.count ? dateScores[0].field : "";
-  const amount = amountScores.find((candidate) =>
-    candidate.field !== date && candidate.count > 0,
-  )?.field || "";
-  const description = fields.find((field) =>
-    /description|details|narration|particular|merchant|name/i.test(field),
-  ) || "";
+  const amount =
+    amountScores.find(
+      (candidate) => candidate.field !== date && candidate.count > 0,
+    )?.field || "";
+  const description =
+    fields.find((field) =>
+      /description|details|narration|particular|merchant|name/i.test(field),
+    ) || "";
   return { date, amount, description };
 }
 
@@ -2561,7 +2757,9 @@ function parseCsvAmount(value) {
 function getCsvPreviewRecords() {
   const dateColumn = document.getElementById("csv-date-column").value;
   const amountColumn = document.getElementById("csv-amount-column").value;
-  const descriptionColumn = document.getElementById("csv-description-column").value;
+  const descriptionColumn = document.getElementById(
+    "csv-description-column",
+  ).value;
   if (!dateColumn || !amountColumn) return [];
   const direction = document.getElementById("csv-direction").value;
   const occurrences = new Map();
@@ -2571,7 +2769,9 @@ function getCsvPreviewRecords() {
     if (amount !== null && direction === "expense") amount = -Math.abs(amount);
     if (amount !== null && direction === "income") amount = Math.abs(amount);
     const description = descriptionColumn
-      ? String(row[descriptionColumn] ?? "").trim().slice(0, 255)
+      ? String(row[descriptionColumn] ?? "")
+          .trim()
+          .slice(0, 255)
       : "";
     const identity = `${date}|${amount?.toFixed(2)}|${description.toLocaleLowerCase()}`;
     const occurrence = occurrences.get(identity) || 0;
@@ -2621,7 +2821,9 @@ function renderCsvPreview() {
     const values = [
       record.date || "Invalid date",
       record.description || "—",
-      record.amount === null ? "Invalid amount" : formatKES(Math.abs(record.amount)),
+      record.amount === null
+        ? "Invalid amount"
+        : formatKES(Math.abs(record.amount)),
       record.amount === null || !record.date
         ? "Review required"
         : record.amount < 0
@@ -2661,7 +2863,9 @@ async function confirmCsvImport() {
     records.length === 0 ||
     records.some((record) => !record.date || record.amount === null)
   ) {
-    showCsvFeedback("Review the date, amount, and direction mappings before importing.");
+    showCsvFeedback(
+      "Review the date, amount, and direction mappings before importing.",
+    );
     return;
   }
   button.disabled = true;
@@ -2755,8 +2959,7 @@ function handleAddObligation(e) {
       amount: Number(document.getElementById("ob-amount").value),
       type: document.getElementById("ob-type").value,
       frequency: document.getElementById("ob-frequency").value,
-      expectedDate:
-        document.getElementById("ob-expected-date").value || null,
+      expectedDate: document.getElementById("ob-expected-date").value || null,
     }),
     "Cash flow updated.",
   );
@@ -2785,9 +2988,7 @@ function handleAddDebt(e) {
     "debt",
     "/api/user/debt",
     () => ({
-      outstandingBalance: Number(
-        document.getElementById("debt-balance").value,
-      ),
+      outstandingBalance: Number(document.getElementById("debt-balance").value),
       minimumPayment: Number(
         document.getElementById("debt-min-payment").value,
       ),
@@ -2801,7 +3002,12 @@ function validateOptionalDataRecords(flowStarted, debtStarted) {
   if (flowStarted) {
     const name = document.getElementById("ob-name").value.trim();
     const amount = Number(document.getElementById("ob-amount").value);
-    if (!name || !document.getElementById("ob-amount").value || !Number.isFinite(amount) || amount <= 0) {
+    if (
+      !name ||
+      !document.getElementById("ob-amount").value ||
+      !Number.isFinite(amount) ||
+      amount <= 0
+    ) {
       return "To add an income or expense, enter both its name and a positive amount. Or clear those fields to skip this section.";
     }
     if (
@@ -2818,7 +3024,12 @@ function validateOptionalDataRecords(flowStarted, debtStarted) {
     const balance = Number(balanceValue);
     const payment = Number(paymentValue);
     const dueDay = Number(document.getElementById("debt-due-day").value);
-    if (!balanceValue || !paymentValue || !Number.isFinite(balance) || balance <= 0) {
+    if (
+      !balanceValue ||
+      !paymentValue ||
+      !Number.isFinite(balance) ||
+      balance <= 0
+    ) {
       return "To add debt, enter a positive total balance and a monthly payment (enter 0 if no payment is due). Or clear both amounts to skip this section.";
     }
     if (
@@ -2911,7 +3122,9 @@ async function saveModalSetupRecord(type, collectionUrl, payload) {
   if (!id) {
     const createdId = response.data?.id;
     if (createdId == null) {
-      throw new Error("The server did not confirm the saved record. Please refresh the dashboard before retrying.");
+      throw new Error(
+        "The server did not confirm the saved record. Please refresh the dashboard before retrying.",
+      );
     }
     dataModalSavedIds[type] = createdId;
   }
@@ -2941,21 +3154,24 @@ function handleEditTransaction(e) {
   );
 }
 
-function updateFinancialRecord(event, type, endpoint, getPayload, successMessage) {
+function updateFinancialRecord(
+  event,
+  type,
+  endpoint,
+  getPayload,
+  successMessage,
+) {
   return runDataForm(
     event,
     async () => {
       if (editingRecord?.type !== type) {
         throw new Error(`Select a ${type} record to edit.`);
       }
-      await sendApiRequest(
-        `${endpoint}/${encodeURIComponent(editingRecord.id)}`,
-        {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(getPayload()),
-        },
-      );
+      await sendApiRequest(`${endpoint}/${encodeURIComponent(editingRecord.id)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(getPayload()),
+      });
     },
     successMessage,
   );
@@ -3152,7 +3368,10 @@ function toggleChatDrawer() {
       document.getElementById("chat-input")?.focus();
     }
   }
-  document.body.classList.toggle("overflow-hidden", !isOpen && window.innerWidth < 1024);
+  document.body.classList.toggle(
+    "overflow-hidden",
+    !isOpen && window.innerWidth < 1024,
+  );
   triggerBadge?.setAttribute("aria-expanded", String(!isOpen));
   if (isOpen && window.innerWidth < 1024) {
     triggerBadge?.focus();
@@ -3190,8 +3409,6 @@ function syncAssistantLayout() {
   }
 }
 
-let chatHistorySessions = [];
-
 async function toggleHistoryView() {
   const activeView = document.getElementById("active-chat-container");
   const historyView = document.getElementById("history-chat-container");
@@ -3220,7 +3437,9 @@ async function loadArchivedSessions() {
     updateChatHistoryControls();
   } catch (err) {
     const status = document.getElementById("chat-history-status");
-    if (status) status.textContent = err.message || "Could not load saved conversations.";
+    if (status)
+      status.textContent =
+        err.message || "Could not load saved conversations.";
   }
 }
 
@@ -3258,7 +3477,10 @@ function renderArchivedSessions() {
     const remove = document.createElement("button");
     remove.type = "button";
     remove.title = "Delete conversation";
-    remove.setAttribute("aria-label", `Delete conversation: ${preview.textContent}`);
+    remove.setAttribute(
+      "aria-label",
+      `Delete conversation: ${preview.textContent}`,
+    );
     remove.className = "text-slate-500 hover:text-red-400 p-1 transition";
     remove.innerHTML =
       '<i class="fa-solid fa-trash text-xs" aria-hidden="true"></i>';
@@ -3277,12 +3499,18 @@ async function openSavedChatConversation(sessionId) {
     activeChatHistory = result.data.messages || [];
     const messagesEl = document.getElementById("chat-messages");
     messagesEl.replaceChildren();
-    activeChatHistory.forEach(({ role, content }) => appendMessage(role, content));
+    activeChatHistory.forEach(({ role, content }) =>
+      appendMessage(role, content),
+    );
     document.getElementById("history-chat-container").classList.add("hidden");
-    document.getElementById("active-chat-container").classList.remove("hidden");
+    document
+      .getElementById("active-chat-container")
+      .classList.remove("hidden");
   } catch (err) {
     const status = document.getElementById("chat-history-status");
-    if (status) status.textContent = err.message || "Could not restore this conversation.";
+    if (status)
+      status.textContent =
+        err.message || "Could not restore this conversation.";
   }
 }
 
@@ -3300,13 +3528,17 @@ async function deleteChatSession(sessionId) {
     renderArchivedSessions();
   } catch (err) {
     const status = document.getElementById("chat-history-status");
-    if (status) status.textContent = err.message || "Could not delete this conversation.";
+    if (status)
+      status.textContent =
+        err.message || "Could not delete this conversation.";
   }
 }
 
 async function deleteAllChatHistory() {
   if (
-    !window.confirm("Permanently delete all saved assistant conversations?")
+    !window.confirm(
+      "Permanently delete all saved assistant conversations?",
+    )
   ) {
     return;
   }
@@ -3321,7 +3553,9 @@ async function deleteAllChatHistory() {
     renderArchivedSessions();
   } catch (err) {
     const status = document.getElementById("chat-history-status");
-    if (status) status.textContent = err.message || "Could not delete saved conversations.";
+    if (status)
+      status.textContent =
+        err.message || "Could not delete saved conversations.";
   }
 }
 
@@ -3358,6 +3592,9 @@ function resetActiveChatContainer() {
 }
 
 // Three.js 3D Background Engine
+let landing3DResizeBound = false;
+let landing3DUpdateSize = null;
+
 function initLanding3D() {
   const canvas = document.getElementById("landing-3d-canvas");
   if (!canvas || typeof THREE === "undefined") return;
@@ -3427,6 +3664,21 @@ function initLanding3D() {
 
   camera.position.z = 16;
 
+  landing3DUpdateSize = () => {
+    const nextW = parent.clientWidth || window.innerWidth;
+    const nextH = parent.clientHeight || 500;
+    camera.aspect = nextW / nextH;
+    camera.updateProjectionMatrix();
+    renderer.setSize(nextW, nextH);
+  };
+
+  if (!landing3DResizeBound) {
+    landing3DResizeBound = true;
+    window.addEventListener("resize", () => {
+      if (landing3DUpdateSize) landing3DUpdateSize();
+    });
+  }
+
   // Gentle Animation Loop portraying steady financial tracking
   function animate() {
     requestAnimationFrame(animate);
@@ -3463,7 +3715,8 @@ function appendMessage(role, text, financialBasis = null) {
   msgDiv.appendChild(messageText);
   if (role === "assistant" && financialBasis) {
     const details = document.createElement("details");
-    details.className = "mt-2 border-t border-slate-600/50 pt-2 text-[11px]";
+    details.className =
+      "mt-2 border-t border-slate-600/50 pt-2 text-[11px]";
     const summary = document.createElement("summary");
     summary.className = "cursor-pointer text-indigo-300";
     summary.textContent = "What this answer uses";
