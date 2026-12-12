@@ -1,13 +1,16 @@
+require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
 const path = require("path");
 const cookieParser = require("cookie-parser");
 const rateLimit = require("express-rate-limit");
 const pool = require("./db");
-require("dotenv").config();
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+
+// Trust Render's reverse proxy so rate limiters and client IPs work accurately
+app.set("trust proxy", 1);
 
 // Middleware
 app.use(
@@ -75,5 +78,5 @@ app.listen(PORT, () => {
     `🔒 Security Layers Active: HttpOnly Cookies, Rate-Limiting & DPA 2019 Compliance`,
   );
   console.log(`🧩 API Endpoints: http://localhost:${PORT}/api`);
-  console.log(`🖥️ Frontend Dashboard & Landing Page:http://localhost:5000/\n`);
+  console.log(`🖥️ Frontend Dashboard & Landing Page: http://localhost:${PORT}/\n`);
 });
