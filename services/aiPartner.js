@@ -12,6 +12,7 @@ const GROQ_MODELS = [
   "qwen/qwen3-32b",
   "llama-3.1-8b-instant",
 ];
+
 const profileGuidance = {
   goals: {
     stop_running_out_of_money: {
@@ -27,8 +28,7 @@ const profileGuidance = {
     pay_off_debt: {
       advice:
         "Prioritize debt decisions only after accounting for essential expenses and the available cash buffer.",
-      chat:
-        "Discuss debt choices in the context of essential expenses and the cash buffer.",
+      chat: "Discuss debt choices in the context of essential expenses and the cash buffer.",
     },
     build_savings: {
       advice:
@@ -42,15 +42,107 @@ const profileGuidance = {
       chat: "Use plain language and define financial terms briefly.",
     },
     detailed: {
-      advice: "Give a clear explanation of the reasoning and the relevant trade-offs.",
+      advice:
+        "Give a clear explanation of the reasoning and the relevant trade-offs.",
       chat: "Explain reasoning and trade-offs clearly.",
     },
     numbers: {
-      advice: "Emphasize the supplied figures and show simple calculations where useful.",
+      advice:
+        "Emphasize the supplied figures and show simple calculations where useful.",
       chat: "Emphasize supplied figures and show simple calculations where useful.",
     },
   },
 };
+
+function formatKes(amount) {
+  const numeric = Number(amount);
+  if (!Number.isFinite(numeric)) return "KSh 0.00";
+  return `KSh ${numeric.toLocaleString("en-KE", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+function buildFallbackAdvice(metrics, obligations = [], userProfile = {}) {
+  const facts = metrics?.facts || {};
+  const calc = metrics?.calculated || {};
+  const forecasts = metrics?.forecasts || {};
+
+  const liquidCash = Number(facts.totalLiquidCash ?? 0);
+  const monthlyIncome = Number(calc.monthlyIncome ?? 0);
+  const monthlyExpenses = Number(calc.monthlyExpenses ?? 0);
+  const monthlyDebt = Number(calc.monthlyDebtRepayments ?? 0);
+  const netBurn = Number(calc.netBurnRate ?? monthlyExpenses - monthlyIncome);
+  const day30 = Number(
+    forecasts.day30?.projectedClosingBalance ?? liquidCash - netBurn,
+  );
+  const day60 = Number(
+    forecasts.day60?.projectedClosingBalance ?? liquidCash - netBurn * 2,
+  );
+  const day90 = Number(
+    forecasts.day90?.projectedClosingBalance ?? liquidCash - netBurn * 3,
+  );
+
+  const hasObligations = Array.isArray(obligations) && obligations.length > 0;
+  const whereMoneyGoes =
+    monthlyIncome > 0 || monthlyExpenses > 0
+      ? `Recorded recurring monthly income is ${formatKes(monthlyIncome)} against ${formatKes(monthlyExpenses)} in total monthly obligations${monthlyDebt > 0 ? ` (including ${formatKes(monthlyDebt)} in minimum debt payments)` : ""}.`
+      : hasObligations
+        ? "Your recorded cash flows are irregular or dated rather than normalized to a recurring monthly rate."
+        : "No recurring income or monthly obligations are recorded yet; add your cash pools and regular bills to compare inflows against outflows.";
+
+  const whereAmIHeading =
+    netBurn > 0
+      ? `At the current recurring rate, projected cash is ${formatKes(day30)} at 30 days, ${formatKes(day60)} at 60 days, and ${formatKes(day90)} at 90 days.`
+      : `Recurring inflows cover recorded monthly obligations, with a projected 30-day balance of ${formatKes(day30)} and 60-day balance of ${formatKes(day60)}.`;
+
+  let prioritizedAction =
+    "Review your upcoming bills and confirm recurring income before making a large purchase.";
+  let measurableTarget = "Confirm the next 30 days of expected cash flows";
+  let proposedChange = "No unverified adjustment assumed";
+
+  if (facts.accountCount === 0) {
+    prioritizedAction =
+      "Add your current M-Pesa, bank, or physical cash balance so the forecast can estimate your available buffer.";
+    measurableTarget = "Record at least 1 cash pool balance";
+  } else if (netBurn > 0) {
+    const trimTarget = Math.max(500, Math.round(netBurn * 0.15));
+    prioritizedAction = `Your monthly shortfall is ${formatKes(netBurn)}. Look for ways to trim recurring expenses or bring in ${formatKes(trimTarget)} this week to slow cash draw-down.`;
+    measurableTarget = `Reduce monthly shortfall by ${formatKes(trimTarget)}`;
+    proposedChange = `Target ${formatKes(trimTarget)}/mo improvement via expense trim or additional inflow`;
+  } else if (userProfile.primary_ai_goal === "pay_off_debt") {
+    prioritizedAction =
+      "Review recorded debt payments alongside essential expenses before committing extra cash to debt payoff.";
+    measurableTarget = "Verify essential monthly expenses before extra debt payment";
+  } else if (userProfile.primary_ai_goal === "build_savings") {
+    prioritizedAction =
+      "Set aside a modest reserve target only after protecting essential monthly expenses and upcoming bills.";
+    measurableTarget = "Confirm one month of essential expenses first";
+  } else if (calc.safeToSpend != null && Number(calc.safeToSpend) > 0) {
+    prioritizedAction = `After protecting one month of recorded expenses, up to ${formatKes(calc.safeToSpend)} is estimated available without dipping into your buffer.`;
+    measurableTarget = `Keep non-essential spending within ${formatKes(calc.safeToSpend)}`;
+  }
+
+  return {
+    whereMoneyGoes,
+    whereAmIHeading,
+    whatToDoNext: {
+      prioritizedAction,
+      targetDeadline: "Next 7 Days",
+      measurableTarget,
+    },
+    auditTrail: {
+      item:
+        netBurn > 0
+          ? "Monthly cash-flow shortfall"
+          : "Recorded monthly cash flow",
+      currentValue: `${formatKes(monthlyIncome)} income, ${formatKes(monthlyExpenses)} obligations, and ${formatKes(liquidCash)} liquid cash`,
+      proposedChange,
+      reasoning:
+        "Grounded strictly in recorded balances, normalized recurring obligations, minimum debt repayments, and 30/60/90-day projections without inferring unrecorded categories.",
+    },
+  };
+}
 
 async function createCompletionWithFallback(messages, temperature = 0.7) {
   let lastError = null;
@@ -78,9 +170,10 @@ async function createCompletionWithFallback(messages, temperature = 0.7) {
  */
 async function generateFinancialAdvice(metrics, obligations, userProfile = {}) {
   const prompt = `
-    You are SoloPartner AI (Mutk-G Fin-ai), a financial partner for freelancers and small businesses in Kenya.
+    You are SoloPartner AI (Mutk-G Fin-ai), a financial partner for freelancers, informal merchants, and small businesses in Kenya.
     All monetary units MUST be expressed strictly in Kenyan Shillings (KSh). Never use USD ($).
     Do not invent account activity, spending categories, bill names, guaranteed income, or payment dates. Use only the metrics supplied below.
+    Keep in mind Kenya solopreneur realities (such as M-Pesa / float liquidity, irregular client payments, and short-term credit/loan obligations) ONLY when supported by the supplied figures or warnings—never invent specific loan providers, rates, or unrecorded balances.
     The auditTrail item, currentValue, proposedChange, and reasoning must each be traceable to the supplied facts or clearly labeled as a general suggestion. If the facts do not support a specific amount, do not invent one.
 
     USER CONTEXT & FACTS:
@@ -92,9 +185,14 @@ async function generateFinancialAdvice(metrics, obligations, userProfile = {}) {
     - Liquid Cash: KSh ${metrics.facts.totalLiquidCash}
     - Monthly Inflow: KSh ${metrics.calculated.monthlyIncome}
     - Monthly Outflow: KSh ${metrics.calculated.monthlyExpenses}
+    - Monthly Debt Repayments: KSh ${metrics.calculated.monthlyDebtRepayments ?? "0.00"}
+    - Estimated Safe-to-Spend: ${metrics.calculated.safeToSpend == null ? "Not estimated" : `KSh ${metrics.calculated.safeToSpend}`}
     - Survival Runway: ${metrics.calculated.runwayMonths}
+    - 30-Day Projected Cash Balance: KSh ${metrics.forecasts.day30.projectedClosingBalance}
     - 60-Day Projected Cash Balance: KSh ${metrics.forecasts.day60.projectedClosingBalance}
+    - 90-Day Projected Cash Balance: KSh ${metrics.forecasts.day90.projectedClosingBalance}
     - Data Confidence Score: ${metrics.calculated.dataConfidenceScore}%
+    - Forecast warnings & notes: ${(metrics.calculated.warnings || []).join(" | ") || "None"}
     - Dated irregular flows included in forecasts (positive means expected income; negative means expected expense):
       - 30 days: KSh ${metrics.forecasts.day30.expectedIrregularFlow}
       - 60 days: KSh ${metrics.forecasts.day60.expectedIrregularFlow}
@@ -122,30 +220,60 @@ async function generateFinancialAdvice(metrics, obligations, userProfile = {}) {
     const rawContent = await createCompletionWithFallback([
       { role: "system", content: prompt },
     ]);
-    return JSON.parse(rawContent);
-  } catch (err) {
+    const parsed = JSON.parse(rawContent);
+    const fallback = buildFallbackAdvice(metrics, obligations, userProfile);
     return {
-      whereMoneyGoes: `Your total monthly obligations are KSh ${metrics.calculated.monthlyExpenses} against an income of KSh ${metrics.calculated.monthlyIncome}.`,
-      whereAmIHeading: `Based on current burn rate, your 60-day projected balance is KSh ${metrics.forecasts.day60.projectedClosingBalance}.`,
+      whereMoneyGoes:
+        typeof parsed.whereMoneyGoes === "string" && parsed.whereMoneyGoes.trim()
+          ? parsed.whereMoneyGoes
+          : fallback.whereMoneyGoes,
+      whereAmIHeading:
+        typeof parsed.whereAmIHeading === "string" &&
+        parsed.whereAmIHeading.trim()
+          ? parsed.whereAmIHeading
+          : fallback.whereAmIHeading,
       whatToDoNext: {
-        prioritizedAction: metrics.facts.accountCount === 0
-          ? "Add a current cash balance so the forecast can estimate your available buffer."
-          : userProfile.primary_ai_goal === "pay_off_debt"
-            ? "Review recorded debt payments alongside essential expenses before deciding whether extra repayment is affordable."
-            : userProfile.primary_ai_goal === "build_savings"
-              ? "Choose a reserve target only after confirming essential expenses and upcoming obligations."
-              : "Review your upcoming bills and confirm recurring income before making a large purchase.",
-        targetDeadline: "Next 7 Days",
-        measurableTarget: "Confirm the next 30 days of expected cash flows",
+        prioritizedAction:
+          typeof parsed.whatToDoNext?.prioritizedAction === "string" &&
+          parsed.whatToDoNext.prioritizedAction.trim()
+            ? parsed.whatToDoNext.prioritizedAction
+            : fallback.whatToDoNext.prioritizedAction,
+        targetDeadline:
+          typeof parsed.whatToDoNext?.targetDeadline === "string" &&
+          parsed.whatToDoNext.targetDeadline.trim()
+            ? parsed.whatToDoNext.targetDeadline
+            : fallback.whatToDoNext.targetDeadline,
+        measurableTarget:
+          typeof parsed.whatToDoNext?.measurableTarget === "string" &&
+          parsed.whatToDoNext.measurableTarget.trim()
+            ? parsed.whatToDoNext.measurableTarget
+            : fallback.whatToDoNext.measurableTarget,
       },
       auditTrail: {
-        item: "Recorded monthly cash flow",
-        currentValue: `KSh ${metrics.calculated.monthlyIncome} income and KSh ${metrics.calculated.monthlyExpenses} expenses`,
-        proposedChange: "No unverified adjustment assumed",
+        item:
+          typeof parsed.auditTrail?.item === "string" &&
+          parsed.auditTrail.item.trim()
+            ? parsed.auditTrail.item
+            : fallback.auditTrail.item,
+        currentValue:
+          typeof parsed.auditTrail?.currentValue === "string" &&
+          parsed.auditTrail.currentValue.trim()
+            ? parsed.auditTrail.currentValue
+            : fallback.auditTrail.currentValue,
+        proposedChange:
+          typeof parsed.auditTrail?.proposedChange === "string" &&
+          parsed.auditTrail.proposedChange.trim()
+            ? parsed.auditTrail.proposedChange
+            : fallback.auditTrail.proposedChange,
         reasoning:
-          "The recommendation is based on the recorded recurring totals and forecast; no expense categories or guaranteed payments are inferred.",
+          typeof parsed.auditTrail?.reasoning === "string" &&
+          parsed.auditTrail.reasoning.trim()
+            ? parsed.auditTrail.reasoning
+            : fallback.auditTrail.reasoning,
       },
     };
+  } catch (err) {
+    return buildFallbackAdvice(metrics, obligations, userProfile);
   }
 }
 
@@ -161,6 +289,7 @@ async function chatWithPartner(
     Separate recorded facts, calculated projections, and recommendations in your answers.
     Only state facts present in the supplied financial context. Do not infer spending categories, transaction patterns, guaranteed income, or payment timing that is not provided.
     Label estimates and assumptions clearly. When recommending an action, cite the supplied amounts or say when the available data is insufficient to support a specific target.
+    Keep advice practical for solopreneurs managing cash pools (like M-Pesa, bank, or cash on hand), irregular client or sales inflows, and recurring bills or debt repayments—without inventing external facts.
     User goal: ${userProfile.primary_ai_goal || "improve_cash_flow"}.
     Goal priority: ${profileGuidance.goals[userProfile.primary_ai_goal]?.chat || profileGuidance.goals.improve_cash_flow.chat}
     Income pattern: ${userProfile.income_stability || "not specified"}.
