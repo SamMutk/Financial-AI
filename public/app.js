@@ -29,6 +29,65 @@ let cashFlowCalendarData = null;
 let cashFlowCalendarMonthOffset = 0;
 let cashFlowCalendarSelectedDate = new Date().toISOString().slice(0, 10);
 
+let activeRecordFilter = "all";
+let simulatorInteracted = false;
+
+function updateSetupChecklist(accountCount, obligationCount) {
+  const container = document.getElementById("dashboard-empty-state");
+  if (!container) return;
+
+  const hasCash = accountCount > 0;
+  const hasFlow = obligationCount > 0;
+  const hasSim = simulatorInteracted;
+
+  // Hide checklist once core cash & flow records exist
+  if (hasCash && hasFlow) {
+    container.classList.add("hidden");
+    return;
+  }
+
+  container.classList.remove("hidden");
+
+  const steps = [
+    { done: hasCash, stepId: "checklist-step-cash", iconId: "checklist-icon-cash" },
+    { done: hasFlow, stepId: "checklist-step-flow", iconId: "checklist-icon-flow" },
+    { done: hasSim, stepId: "checklist-step-sim", iconId: "checklist-icon-sim" },
+  ];
+
+  let completed = 0;
+  for (const step of steps) {
+    if (step.done) completed += 1;
+    const li = document.getElementById(step.stepId);
+    const icon = document.getElementById(step.iconId);
+    if (li) {
+      li.classList.toggle("border-emerald-500/40", step.done);
+      li.classList.toggle("bg-emerald-950/20", step.done);
+      li.classList.toggle("border-slate-800", !step.done);
+    }
+    if (icon) {
+      icon.className = step.done
+        ? "fa-solid fa-circle-check text-emerald-400 mt-0.5"
+        : "fa-regular fa-circle text-slate-500 mt-0.5";
+    }
+  }
+
+  const label = document.getElementById("setup-progress-label");
+  const bar = document.getElementById("setup-progress-bar");
+  if (label) label.textContent = `${completed} of 3 complete`;
+  if (bar) bar.style.width = `${Math.round((completed / 3) * 100)}%`;
+}
+
+function setRecordFilter(filter) {
+  activeRecordFilter = filter;
+  document.querySelectorAll(".record-filter-btn").forEach((btn) => {
+    const isActive = btn.dataset.filter === filter;
+    btn.className = isActive
+      ? "record-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white transition"
+      : "record-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:text-white transition";
+  });
+  renderFinancialRecords();
+}
+
 let inactivityTimer = null;
 const INACTIVITY_TIMEOUT_MS = 20 * 60 * 1000; // 20 Minutes in milliseconds
 
