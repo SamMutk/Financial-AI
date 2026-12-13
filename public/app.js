@@ -1067,7 +1067,27 @@ async function loadDashboardData() {
         parseFloat(forecasts.day60.projectedClosingBalance),
         parseFloat(forecasts.day90.projectedClosingBalance),
       );
+// Clarify normalized monthly equivalents when non-monthly obligations exist
+const nonMonthlyObs = (currentRecords.obligations || []).filter(
+  (ob) => ob.frequency && ob.frequency !== "monthly" && ob.frequency !== "irregular",
+);
+const flowBreakdownEl = document.getElementById("monthly-flow-breakdown");
+if (flowBreakdownEl) {
+  const baseBreakdown = `${formatKES(baseMonthlyIncome)} income · ${formatKES(monthlyExpenses)} expenses · ${formatKES(monthlyDebtPayments)} debt payments / month`;
+  flowBreakdownEl.innerText =
+    nonMonthlyObs.length > 0
+      ? `${baseBreakdown} (weekly/quarterly/annual items converted to monthly averages)`
+      : baseBreakdown;
+}
 
+// Show statement-import nudge when data confidence is below 85%
+const confidenceNudgeBtn = document.getElementById("confidence-nudge-btn");
+if (confidenceNudgeBtn) {
+  confidenceNudgeBtn.classList.toggle("hidden", confidence >= 85);
+}
+
+// Scale What-If sliders & quick presets to user's current cash scale
+configureAdaptiveWhatIfPresets(baseLiquidCash, baseMonthlyExpenses);
       // Initialize Simulator
       updateScenarioSimulation();
 
