@@ -32,8 +32,8 @@ const profileGuidance = {
     },
     build_savings: {
       advice:
-        "Prioritize building a reserve without assuming that unrecorded cash is available.",
-      chat: "Discuss a sustainable reserve without assuming unrecorded cash is available.",
+        "Prioritize building a reserve only when monthly cash flow is non-negative and safe-to-spend is positive; never recommend moving scarce cash into savings during a shortfall.",
+      chat: "Discuss a reserve only when monthly inflows cover outflows and safe-to-spend is positive; never advise saving into a reserve during a cash shortfall.",
     },
   },
   explanations: {
@@ -73,6 +73,8 @@ function buildFallbackAdvice(metrics, obligations = [], userProfile = {}) {
   const monthlyExpenses = Number(calc.monthlyExpenses ?? 0);
   const monthlyDebt = Number(calc.monthlyDebtRepayments ?? 0);
   const netBurn = Number(calc.netBurnRate ?? monthlyExpenses - monthlyIncome);
+  const safeToSpend =
+    calc.safeToSpend == null ? null : Number(calc.safeToSpend);
   const day30 = Number(
     forecasts.day30?.projectedClosingBalance ?? liquidCash - netBurn,
   );
@@ -101,26 +103,37 @@ function buildFallbackAdvice(metrics, obligations = [], userProfile = {}) {
   let measurableTarget = "Confirm the next 30 days of expected cash flows";
   let proposedChange = "No unverified adjustment assumed";
 
-  if (facts.accountCount === 0) {
+  if ((facts.accountCount ?? 0) === 0) {
     prioritizedAction =
       "Add your current M-Pesa, bank, or physical cash balance so the forecast can estimate your available buffer.";
     measurableTarget = "Record at least 1 cash pool balance";
   } else if (netBurn > 0) {
     const trimTarget = Math.max(500, Math.round(netBurn * 0.15));
-    prioritizedAction = `Your monthly shortfall is ${formatKes(netBurn)}. Look for ways to trim recurring expenses or bring in ${formatKes(trimTarget)} this week to slow cash draw-down.`;
+    prioritizedAction = `Your monthly shortfall is ${formatKes(netBurn)}. Look for ways to trim recurring expenses or bring in ${formatKes(trimTarget)} this week to slow cash draw-down rather than locking cash away.`;
     measurableTarget = `Reduce monthly shortfall by ${formatKes(trimTarget)}`;
     proposedChange = `Target ${formatKes(trimTarget)}/mo improvement via expense trim or additional inflow`;
-  } else if (userProfile.primary_ai_goal === "pay_off_debt") {
+  } else if (
+    safeToSpend != null &&
+    Number.isFinite(safeToSpend) &&
+    safeToSpend > 0
+  ) {
+    if (userProfile.primary_ai_goal === "build_savings") {
+      const reserveTarget = Math.max(200, Math.round(safeToSpend * 0.25));
+      prioritizedAction = `With positive monthly cash flow and ${formatKes(safeToSpend)} estimated safe-to-spend, consider setting aside up to ${formatKes(Math.min(reserveTarget, safeToSpend))} toward a reserve while keeping one month of expenses protected.`;
+      measurableTarget = `Set aside up to ${formatKes(Math.min(reserveTarget, safeToSpend))} in reserve`;
+      proposedChange = `Allocate up to ${formatKes(Math.min(reserveTarget, safeToSpend))} while preserving essential buffer`;
+    } else if (userProfile.primary_ai_goal === "pay_off_debt") {
+      prioritizedAction =
+        "Review recorded debt payments alongside essential expenses before committing extra cash to debt payoff.";
+      measurableTarget = "Verify essential monthly expenses before extra debt payment";
+    } else {
+      prioritizedAction = `After protecting one month of recorded expenses, up to ${formatKes(safeToSpend)} is estimated available without dipping into your buffer.`;
+      measurableTarget = `Keep non-essential spending within ${formatKes(safeToSpend)}`;
+    }
+  } else {
     prioritizedAction =
-      "Review recorded debt payments alongside essential expenses before committing extra cash to debt payoff.";
-    measurableTarget = "Verify essential monthly expenses before extra debt payment";
-  } else if (userProfile.primary_ai_goal === "build_savings") {
-    prioritizedAction =
-      "Set aside a modest reserve target only after protecting essential monthly expenses and upcoming bills.";
-    measurableTarget = "Confirm one month of essential expenses first";
-  } else if (calc.safeToSpend != null && Number(calc.safeToSpend) > 0) {
-    prioritizedAction = `After protecting one month of recorded expenses, up to ${formatKes(calc.safeToSpend)} is estimated available without dipping into your buffer.`;
-    measurableTarget = `Keep non-essential spending within ${formatKes(calc.safeToSpend)}`;
+      "Keep your current cash buffer intact until monthly cash flow is non-negative and safe-to-spend is positive.";
+    measurableTarget = "Protect one full month of recorded expenses first";
   }
 
   return {
@@ -154,49 +167,81 @@ async function createCompletionWithFallback(messages, temperature = 0.7) {
         temperature,
         response_format: { type: "json_object" },
       });
-      return response.choices[0].message.content;
+      const content = response?.choices?.[0]?.message?.content;
+      if (typeof content !== "string" || !content.trim()) {
+        throw new Error("Empty response returned by AI model.");
+      }
+      return content;
     } catch (err) {
       lastError = err;
-      if (err.status === 404 || err.message.includes("does not exist"))
+      const message = String(err?.message || "");
+      if (err?.status === 404 || message.includes("does not exist")) {
         continue;
+      }
       throw err;
     }
   }
-  throw lastError;
+  throw lastError || new Error("No AI model available.");
+}
+
+function sanitizeChatHistory(chatHistory) {
+  if (!Array.isArray(chatHistory)) return [];
+  return chatHistory
+    .filter(
+      (entry) =>
+        entry &&
+        (entry.role === "user" || entry.role === "assistant") &&
+        typeof entry.content === "string" &&
+        entry.content.trim(),
+    )
+    .slice(-12)
+    .map((entry) => ({
+      role: entry.role,
+      content: entry.content.trim(),
+    }));
 }
 
 /**
  * Generates the 3-Pillar Initial Diagnostic Report
  */
 async function generateFinancialAdvice(metrics, obligations, userProfile = {}) {
+  const fallback = buildFallbackAdvice(metrics, obligations, userProfile);
+  const facts = metrics?.facts || {};
+  const calc = metrics?.calculated || {};
+  const forecasts = metrics?.forecasts || {};
+
+  const safeToSpendText =
+    calc.safeToSpend == null ? "Not estimated" : `KSh ${calc.safeToSpend}`;
+
   const prompt = `
     You are SoloPartner AI (Mutk-G Fin-ai), a financial partner for freelancers, informal merchants, and small businesses in Kenya.
     All monetary units MUST be expressed strictly in Kenyan Shillings (KSh). Never use USD ($).
     Do not invent account activity, spending categories, bill names, guaranteed income, or payment dates. Use only the metrics supplied below.
+    CRITICAL RULE: If Monthly Outflow exceeds Monthly Inflow (net shortfall > 0) OR Estimated Safe-to-Spend is 0 / "Not estimated", NEVER advise transferring or allocating cash into a savings buffer. Focus on slowing cash draw-down, protecting essential expenses, or improving cash flow.
     Keep in mind Kenya solopreneur realities (such as M-Pesa / float liquidity, irregular client payments, and short-term credit/loan obligations) ONLY when supported by the supplied figures or warnings—never invent specific loan providers, rates, or unrecorded balances.
     The auditTrail item, currentValue, proposedChange, and reasoning must each be traceable to the supplied facts or clearly labeled as a general suggestion. If the facts do not support a specific amount, do not invent one.
 
     USER CONTEXT & FACTS:
-    - User Goal: ${userProfile.primary_ai_goal || "Improve cash flow"}
-    - Goal priority: ${profileGuidance.goals[userProfile.primary_ai_goal]?.advice || profileGuidance.goals.improve_cash_flow.advice}
-    - Profile Type: ${userProfile.account_type || "business/personal"} (${userProfile.employment_type || "freelancer"})
-    - Income pattern: ${userProfile.income_stability || "not specified"}
-    - Explanation preference: ${profileGuidance.explanations[userProfile.ai_explanation_style]?.advice || "Use clear, concise language and explain the reasoning."}
-    - Liquid Cash: KSh ${metrics.facts.totalLiquidCash}
-    - Monthly Inflow: KSh ${metrics.calculated.monthlyIncome}
-    - Monthly Outflow: KSh ${metrics.calculated.monthlyExpenses}
-    - Monthly Debt Repayments: KSh ${metrics.calculated.monthlyDebtRepayments ?? "0.00"}
-    - Estimated Safe-to-Spend: ${metrics.calculated.safeToSpend == null ? "Not estimated" : `KSh ${metrics.calculated.safeToSpend}`}
-    - Survival Runway: ${metrics.calculated.runwayMonths}
-    - 30-Day Projected Cash Balance: KSh ${metrics.forecasts.day30.projectedClosingBalance}
-    - 60-Day Projected Cash Balance: KSh ${metrics.forecasts.day60.projectedClosingBalance}
-    - 90-Day Projected Cash Balance: KSh ${metrics.forecasts.day90.projectedClosingBalance}
-    - Data Confidence Score: ${metrics.calculated.dataConfidenceScore}%
-    - Forecast warnings & notes: ${(metrics.calculated.warnings || []).join(" | ") || "None"}
-    - Dated irregular flows included in forecasts (positive means expected income; negative means expected expense):
-      - 30 days: KSh ${metrics.forecasts.day30.expectedIrregularFlow}
-      - 60 days: KSh ${metrics.forecasts.day60.expectedIrregularFlow}
-      - 90 days: KSh ${metrics.forecasts.day90.expectedIrregularFlow}
+- User Goal: ${userProfile.primary_ai_goal || "Improve cash flow"}
+- Goal priority: ${profileGuidance.goals[userProfile.primary_ai_goal]?.advice || profileGuidance.goals.improve_cash_flow.advice}
+- Profile Type: ${userProfile.account_type || "business/personal"} (${userProfile.employment_type || "freelancer"})
+- Income pattern: ${userProfile.income_stability || "not specified"}
+- Explanation preference: ${profileGuidance.explanations[userProfile.ai_explanation_style]?.advice || "Use clear, concise language and explain the reasoning."}
+- Liquid Cash: KSh ${facts.totalLiquidCash ?? 0}
+- Monthly Inflow: KSh ${calc.monthlyIncome ?? 0}
+- Monthly Outflow: KSh ${calc.monthlyExpenses ?? 0}
+- Monthly Debt Repayments: KSh ${calc.monthlyDebtRepayments ?? "0.00"}
+- Estimated Safe-to-Spend: ${safeToSpendText}
+- Survival Runway: ${calc.runwayMonths ?? "--"}
+- 30-Day Projected Cash Balance: KSh ${forecasts.day30?.projectedClosingBalance ?? 0}
+- 60-Day Projected Cash Balance: KSh ${forecasts.day60?.projectedClosingBalance ?? 0}
+- 90-Day Projected Cash Balance: KSh ${forecasts.day90?.projectedClosingBalance ?? 0}
+- Data Confidence Score: ${calc.dataConfidenceScore ?? 0}%
+- Forecast warnings & notes: ${(calc.warnings || []).join(" | ") || "None"}
+- Dated irregular flows included in forecasts (positive means expected income; negative means expected expense):
+  - 30 days: KSh ${forecasts.day30?.expectedIrregularFlow ?? 0}
+  - 60 days: KSh ${forecasts.day60?.expectedIrregularFlow ?? 0}
+  - 90 days: KSh ${forecasts.day90?.expectedIrregularFlow ?? 0}
 
     Respond ONLY in valid JSON with this structure addressing the 3 core questions:
     {
@@ -221,7 +266,6 @@ async function generateFinancialAdvice(metrics, obligations, userProfile = {}) {
       { role: "system", content: prompt },
     ]);
     const parsed = JSON.parse(rawContent);
-    const fallback = buildFallbackAdvice(metrics, obligations, userProfile);
     return {
       whereMoneyGoes:
         typeof parsed.whereMoneyGoes === "string" && parsed.whereMoneyGoes.trim()
@@ -272,8 +316,8 @@ async function generateFinancialAdvice(metrics, obligations, userProfile = {}) {
             : fallback.auditTrail.reasoning,
       },
     };
-  } catch (err) {
-    return buildFallbackAdvice(metrics, obligations, userProfile);
+  } catch (_err) {
+    return fallback;
   }
 }
 
@@ -287,10 +331,11 @@ async function chatWithPartner(
     You are Mutk-G Fin-ai, an ongoing financial copilot for a Kenyan solopreneur.
     All answers must use Kenyan Shillings (KSh).
     Keep replies concise and easy to scan inside a narrow chat panel:
-    - Start with a 1-2 sentence direct answer.
-    - Follow with at most 3 short bullet points (using "- ") separating recorded facts, calculated projections, and practical recommendations.
-    - End with 1 clear next step. Avoid long multi-paragraph essays.
+- Start with a 1-2 sentence direct answer.
+- Follow with at most 3 short bullet points (using "- ") separating recorded facts, calculated projections, and practical recommendations.
+- End with 1 clear next step. Avoid long multi-paragraph essays.
     Only state facts present in the supplied financial context. Do not infer spending categories, transaction patterns, guaranteed income, or payment timing that is not provided.
+    Never recommend setting aside savings or emergency reserves when monthly outflows exceed monthly inflows or when safe-to-spend is zero or unavailable.
     Label estimates and assumptions clearly. When recommending an action, cite the supplied amounts or say when the available data is insufficient to support a specific target.
     Keep advice practical for solopreneurs managing cash pools (like M-Pesa, bank, or cash on hand), irregular client or sales inflows, and recurring bills or debt repayments—without inventing external facts.
     User goal: ${userProfile.primary_ai_goal || "improve_cash_flow"}.
@@ -310,14 +355,25 @@ async function chatWithPartner(
 
   const messages = [
     { role: "system", content: systemPrompt },
-    ...chatHistory,
-    { role: "user", content: userMessage },
+    ...sanitizeChatHistory(chatHistory),
+    { role: "user", content: String(userMessage ?? "") },
   ];
 
   try {
     const rawContent = await createCompletionWithFallback(messages);
-    return JSON.parse(rawContent);
-  } catch (err) {
+    const parsed = JSON.parse(rawContent);
+    if (typeof parsed?.reply !== "string" || !parsed.reply.trim()) {
+      throw new Error("Invalid AI chat response format.");
+    }
+    return {
+      reply: parsed.reply.trim(),
+      suggestedNextSteps: Array.isArray(parsed.suggestedNextSteps)
+        ? parsed.suggestedNextSteps.filter(
+            (step) => typeof step === "string" && step.trim(),
+          )
+        : [],
+    };
+  } catch (_err) {
     throw new Error("Failed to communicate with AI partner.");
   }
 }
