@@ -918,23 +918,29 @@
               >
               <div class="flex flex-wrap gap-2">
                 <button
-                  onclick="applyPreset(15000, 0, 0)"
-                  class="px-2.5 py-1 text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg border border-slate-700 transition"
-                >
-                  💻 Buy Stock (15k)
-                </button>
-                <button
-                  onclick="applyPreset(0, 20, 0)"
-                  class="px-2.5 py-1 text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg border border-slate-700 transition"
-                >
-                  ✂️ Cut Bills 20%
-                </button>
-                <button
-                  onclick="applyPreset(0, 0, 10000)"
-                  class="px-2.5 py-1 text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg border border-slate-700 transition"
-                >
-                  🚀 New Client (+10k)
-                </button>
+  id="preset-purchase-btn"
+  type="button"
+  onclick="applyPreset(15000, 0, 0)"
+  class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/20 transition"
+>
+  💻 Buy Stock (15k)
+</button>
+<button
+  id="preset-cut-btn"
+  type="button"
+  onclick="applyPreset(0, 20, 0)"
+  class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/20 transition"
+>
+  ✂️ Cut Bills 20%
+</button>
+<button
+  id="preset-inflow-btn"
+  type="button"
+  onclick="applyPreset(0, 0, 10000)"
+  class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-indigo-500/20 transition"
+>
+  🚀 New Client (+10k)
+</button>
               </div>
             </div>
 
