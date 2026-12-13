@@ -3769,10 +3769,76 @@ function initLanding3D() {
   animate();
 }
 
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function formatInlineMarkdown(escapedText) {
+  return escapedText
+    .replace(/\*\*([^*]+)\*\*/g, "<strong class='font-semibold text-white'>$1</strong>")
+    .replace(/`([^`]+)`/g, "<code class='rounded bg-slate-800 px-1 py-0.5 text-[11px] text-indigo-200'>$1</code>");
+}
+
+function formatAssistantMarkdown(rawText) {
+  const normalized = String(rawText ?? "").replace(/\r\n/g, "\n").trim();
+  if (!normalized) return "";
+
+  const lines = normalized.split("\n");
+  const blocks = [];
+  let listType = null; // "ul" | "ol" | null
+  let listItems = [];
+
+  const flushList = () => {
+    if (!listType || listItems.length === 0) return;
+    const tag = listType === "ol" ? "ol" : "ul";
+    const listClass =
+      listType === "ol"
+        ? "mt-1.5 list-decimal space-y-1 pl-4 text-slate-200"
+        : "mt-1.5 list-disc space-y-1 pl-4 text-slate-200";
+    blocks.push(`<${tag} class="${listClass}">${listItems.join("")}</${tag}>`);
+    listType = null;
+    listItems = [];
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      flushList();
+      continue;
+    }
+
+    const bulletMatch = line.match(/^(?:[-*•])\s+(.*)$/);
+    const orderedMatch = line.match(/^\d+\.\s+(.*)$/);
+
+    if (bulletMatch) {
+      if (listType && listType !== "ul") flushList();
+      listType = "ul";
+      listItems.push(`<li>${formatInlineMarkdown(escapeHtml(bulletMatch[1]))}</li>`);
+    } else if (orderedMatch) {
+      if (listType && listType !== "ol") flushList();
+      listType = "ol";
+      listItems.push(`<li>${formatInlineMarkdown(escapeHtml(orderedMatch[1]))}</li>`);
+    } else {
+      flushList();
+      blocks.push(
+        `<p class="leading-relaxed text-slate-200">${formatInlineMarkdown(escapeHtml(line))}</p>`,
+      );
+    }
+  }
+
+  flushList();
+  return blocks.join("");
+}
+
 function appendMessage(role, text, financialBasis = null) {
   const container = document.getElementById("chat-messages");
   const msgDiv = document.createElement("div");
-  const msgId = "msg-" + Date.now();
+  const msgId = "msg-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6);
   msgDiv.id = msgId;
   msgDiv.dataset.messageRole = role;
 
@@ -3781,14 +3847,22 @@ function appendMessage(role, text, financialBasis = null) {
       "bg-indigo-600 text-white p-3 rounded-xl max-w-[85%] ml-auto shadow-md";
   } else if (role === "assistant") {
     msgDiv.className =
-      "bg-slate-700/60 border border-slate-600/40 text-slate-200 p-3 rounded-xl max-w-[85%]";
+      "bg-slate-700/60 border border-slate-600/40 text-slate-200 p-3 rounded-xl max-w-[85%] space-y-2 text-xs";
   } else {
     msgDiv.className = "text-slate-400 text-xs italic text-center my-2";
   }
 
-  const messageText = document.createElement("p");
-  messageText.textContent = text;
-  msgDiv.appendChild(messageText);
+  if (role === "assistant") {
+    const body = document.createElement("div");
+    body.className = "space-y-1.5";
+    body.innerHTML = formatAssistantMarkdown(text);
+    msgDiv.appendChild(body);
+  } else {
+    const messageText = document.createElement("p");
+    messageText.textContent = text;
+    msgDiv.appendChild(messageText);
+  }
+
   if (role === "assistant" && financialBasis) {
     const details = document.createElement("details");
     details.className =
