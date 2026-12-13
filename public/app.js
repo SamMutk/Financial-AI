@@ -933,6 +933,62 @@ function advanceOnboarding(currentStageId, nextStageId, progressDotId) {
     .classList.replace("bg-slate-800", "bg-indigo-600");
 }
 
+function configureAdaptiveWhatIfPresets(liquidCash, monthlyOutflow) {
+  const purchaseSlider = document.getElementById("slider-purchase");
+  const inflowSlider = document.getElementById("slider-inflow");
+  const purchaseBtn = document.getElementById("preset-purchase-btn");
+  const inflowBtn = document.getElementById("preset-inflow-btn");
+
+  const safeCash = Math.max(0, Number(liquidCash) || 0);
+  const safeOutflow = Math.max(0, Number(monthlyOutflow) || 0);
+
+  const suggestedPurchase =
+    safeCash > 0
+      ? Math.max(200, Math.round((safeCash * 0.5) / 100) * 100)
+      : 15000;
+  const purchaseMax = Math.max(
+    20000,
+    Math.ceil((safeCash * 1.5) / 1000) * 1000,
+  );
+
+  const baselineReference = Math.max(safeOutflow, safeCash);
+  const suggestedInflow =
+    baselineReference > 0 && baselineReference < 15000
+      ? Math.max(500, Math.round((baselineReference * 0.5) / 100) * 100)
+      : 10000;
+  const inflowMax = Math.max(
+    30000,
+    Math.ceil((baselineReference * 1.5) / 1000) * 1000,
+  );
+
+  if (purchaseSlider) {
+    purchaseSlider.max = String(purchaseMax);
+    purchaseSlider.step = String(suggestedPurchase < 2000 ? 50 : 500);
+  }
+  if (inflowSlider) {
+    inflowSlider.max = String(inflowMax);
+    inflowSlider.step = String(suggestedInflow < 2000 ? 50 : 500);
+  }
+
+  if (purchaseBtn) {
+    const label =
+      suggestedPurchase >= 1000
+        ? `KSh ${(suggestedPurchase / 1000).toFixed(suggestedPurchase % 1000 === 0 ? 0 : 1)}k`
+        : formatKES(suggestedPurchase);
+    purchaseBtn.textContent = `💻 Buy Stock (${label})`;
+    purchaseBtn.onclick = () => applyPreset(suggestedPurchase, 0, 0);
+  }
+
+  if (inflowBtn) {
+    const label =
+      suggestedInflow >= 1000
+        ? `+${(suggestedInflow / 1000).toFixed(suggestedInflow % 1000 === 0 ? 0 : 1)}k`
+        : `+${formatKES(suggestedInflow)}`;
+    inflowBtn.textContent = `🚀 New Client (${label})`;
+    inflowBtn.onclick = () => applyPreset(0, 0, suggestedInflow);
+  }
+}
+
 // Fetch and Render Dashboard Metrics & Charts
 async function loadDashboardData() {
   const loading = document.getElementById("dashboard-loading");
@@ -1018,13 +1074,33 @@ async function loadDashboardData() {
         formatKES(baseLiquidCash);
       document.getElementById("card-burn").innerText =
         `${formatKES(Math.abs(baseNetBurn))} ${baseNetBurn > 0 ? "shortfall" : baseNetBurn < 0 ? "surplus" : "balanced"}`;
-      document.getElementById("monthly-flow-breakdown").innerText =
-        `${formatKES(baseMonthlyIncome)} income · ${formatKES(monthlyExpenses)} expenses · ${formatKES(monthlyDebtPayments)} debt payments / month`;
+
+      const nonMonthlyObs = (currentRecords.obligations || []).filter(
+        (ob) =>
+          ob.frequency &&
+          ob.frequency !== "monthly" &&
+          ob.frequency !== "irregular",
+      );
+      const flowBreakdownEl = document.getElementById("monthly-flow-breakdown");
+      if (flowBreakdownEl) {
+        const baseBreakdown = `${formatKES(baseMonthlyIncome)} income · ${formatKES(monthlyExpenses)} expenses · ${formatKES(monthlyDebtPayments)} debt payments / month`;
+        flowBreakdownEl.innerText =
+          nonMonthlyObs.length > 0
+            ? `${baseBreakdown} (weekly/quarterly/annual items converted to monthly averages)`
+            : baseBreakdown;
+      }
+
       document.getElementById("card-runway").innerText = isNaN(runwayMonths)
         ? runwayMonths
         : `${runwayMonths} Months`;
       document.getElementById("confidence-badge").innerText =
         `Data Confidence: ${confidence}%`;
+
+      const confidenceNudgeBtn = document.getElementById("confidence-nudge-btn");
+      if (confidenceNudgeBtn) {
+        confidenceNudgeBtn.classList.toggle("hidden", confidence >= 85);
+      }
+
       renderDataQualityWarnings(metrics.calculated?.warnings || []);
 
       // Update Risk Gauge Badge
@@ -1067,27 +1143,9 @@ async function loadDashboardData() {
         parseFloat(forecasts.day60.projectedClosingBalance),
         parseFloat(forecasts.day90.projectedClosingBalance),
       );
-// Clarify normalized monthly equivalents when non-monthly obligations exist
-const nonMonthlyObs = (currentRecords.obligations || []).filter(
-  (ob) => ob.frequency && ob.frequency !== "monthly" && ob.frequency !== "irregular",
-);
-const flowBreakdownEl = document.getElementById("monthly-flow-breakdown");
-if (flowBreakdownEl) {
-  const baseBreakdown = `${formatKES(baseMonthlyIncome)} income · ${formatKES(monthlyExpenses)} expenses · ${formatKES(monthlyDebtPayments)} debt payments / month`;
-  flowBreakdownEl.innerText =
-    nonMonthlyObs.length > 0
-      ? `${baseBreakdown} (weekly/quarterly/annual items converted to monthly averages)`
-      : baseBreakdown;
-}
 
-// Show statement-import nudge when data confidence is below 85%
-const confidenceNudgeBtn = document.getElementById("confidence-nudge-btn");
-if (confidenceNudgeBtn) {
-  confidenceNudgeBtn.classList.toggle("hidden", confidence >= 85);
-}
+      configureAdaptiveWhatIfPresets(baseLiquidCash, baseMonthlyExpenses);
 
-// Scale What-If sliders & quick presets to user's current cash scale
-configureAdaptiveWhatIfPresets(baseLiquidCash, baseMonthlyExpenses);
       // Initialize Simulator
       updateScenarioSimulation();
 
@@ -1104,8 +1162,19 @@ configureAdaptiveWhatIfPresets(baseLiquidCash, baseMonthlyExpenses);
       const actionText = rec.whatToDoNext
         ? rec.whatToDoNext.prioritizedAction
         : rec.microAction;
-      document.getElementById("ai-action-box").textContent =
-        `Action Plan: ${actionText || "Review your upcoming bills and confirm balances before making a major decision."}`;
+      const actionHeadlineEl = document.getElementById("ai-action-headline");
+      const actionRationaleEl = document.getElementById("ai-action-rationale");
+      const headlineCopy = `Action Plan: ${actionText || "Review your upcoming bills and confirm balances before making a major decision."}`;
+      if (actionHeadlineEl && actionRationaleEl) {
+        actionHeadlineEl.textContent = headlineCopy;
+        actionRationaleEl.textContent =
+          typeof rec.auditTrail?.reasoning === "string" &&
+          rec.auditTrail.reasoning.trim()
+            ? `Why: ${rec.auditTrail.reasoning}`
+            : "";
+      } else {
+        document.getElementById("ai-action-box").textContent = headlineCopy;
+      }
     } else {
       throw new Error(result.message || "Failed to load dashboard data.");
     }
@@ -1217,6 +1286,7 @@ function renderDemoDashboard() {
   document.getElementById("card-runway").innerText = `${runway} Months`;
   document.getElementById("confidence-badge").innerText =
     "Sample figures · not your data";
+  document.getElementById("confidence-nudge-btn")?.classList.add("hidden");
   const badge = document.getElementById("runway-gauge-badge");
   badge.className =
     "mt-2 inline-block px-3 py-1 rounded-full text-xs font-bold bg-amber-950 text-amber-300 border border-amber-500/30";
@@ -1240,13 +1310,24 @@ function renderDemoDashboard() {
     cash - monthlyShortfall * 2,
     cash - monthlyShortfall * 3,
   );
+  configureAdaptiveWhatIfPresets(cash, monthlyExpenses);
   updateScenarioSimulation();
   document.getElementById("ai-where-goes").innerText =
     "In this sample, monthly outflow is KSh 52,000 against KSh 45,000 in recurring income.";
   document.getElementById("ai-where-heading").innerText =
     "At this sample cash-flow rate, the projected balance is KSh 41,000 in 30 days and KSh 27,000 in 90 days.";
-  document.getElementById("ai-action-box").innerText =
+  const sampleAction =
     "Sample action: review one recurring expense and plan for the KSh 7,000 monthly gap.";
+  const sampleRationale =
+    "Why: The sample outflow exceeds sample income by KSh 7,000 per month. This explanation is illustrative, not personal advice.";
+  const actionHeadlineEl = document.getElementById("ai-action-headline");
+  const actionRationaleEl = document.getElementById("ai-action-rationale");
+  if (actionHeadlineEl && actionRationaleEl) {
+    actionHeadlineEl.textContent = sampleAction;
+    actionRationaleEl.textContent = sampleRationale;
+  } else {
+    document.getElementById("ai-action-box").innerText = sampleAction;
+  }
   renderAiRationale({
     item: "Sample monthly cash-flow gap",
     currentValue: "KSh 7,000 sample shortfall",
@@ -1382,8 +1463,28 @@ function renderFinancialRecords() {
     list.className = "space-y-2";
     if (records.length === 0) {
       const empty = document.createElement("li");
-      empty.className = "text-xs text-slate-500";
-      empty.textContent = "No records yet.";
+      empty.className =
+        "flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500";
+      const msg = document.createElement("span");
+      msg.textContent = "No records yet.";
+      empty.appendChild(msg);
+
+      if (type === "transaction") {
+        const importBtn = document.createElement("button");
+        importBtn.type = "button";
+        importBtn.className = "font-semibold text-indigo-300 hover:text-white";
+        importBtn.textContent = "+ Import statement";
+        importBtn.addEventListener("click", openCsvModal);
+        empty.appendChild(importBtn);
+      } else if (type === "debt") {
+        const addDebtBtn = document.createElement("button");
+        addDebtBtn.type = "button";
+        addDebtBtn.className = "font-semibold text-indigo-300 hover:text-white";
+        addDebtBtn.textContent = "+ Add debt";
+        addDebtBtn.addEventListener("click", openDataModal);
+        empty.appendChild(addDebtBtn);
+      }
+
       list.appendChild(empty);
     } else {
       records.forEach((record) => {
@@ -3800,8 +3901,14 @@ function escapeHtml(value) {
 
 function formatInlineMarkdown(escapedText) {
   return escapedText
-    .replace(/\*\*([^*]+)\*\*/g, "<strong class='font-semibold text-white'>$1</strong>")
-    .replace(/`([^`]+)`/g, "<code class='rounded bg-slate-800 px-1 py-0.5 text-[11px] text-indigo-200'>$1</code>");
+    .replace(
+      /\*\*([^*]+)\*\*/g,
+      "<strong class='font-semibold text-white'>$1</strong>",
+    )
+    .replace(
+      /`([^`]+)`/g,
+      "<code class='rounded bg-slate-800 px-1 py-0.5 text-[11px] text-indigo-200'>$1</code>",
+    );
 }
 
 function formatAssistantMarkdown(rawText) {
@@ -3838,11 +3945,15 @@ function formatAssistantMarkdown(rawText) {
     if (bulletMatch) {
       if (listType && listType !== "ul") flushList();
       listType = "ul";
-      listItems.push(`<li>${formatInlineMarkdown(escapeHtml(bulletMatch[1]))}</li>`);
+      listItems.push(
+        `<li>${formatInlineMarkdown(escapeHtml(bulletMatch[1]))}</li>`,
+      );
     } else if (orderedMatch) {
       if (listType && listType !== "ol") flushList();
       listType = "ol";
-      listItems.push(`<li>${formatInlineMarkdown(escapeHtml(orderedMatch[1]))}</li>`);
+      listItems.push(
+        `<li>${formatInlineMarkdown(escapeHtml(orderedMatch[1]))}</li>`,
+      );
     } else {
       flushList();
       blocks.push(
@@ -3858,7 +3969,8 @@ function formatAssistantMarkdown(rawText) {
 function appendMessage(role, text, financialBasis = null) {
   const container = document.getElementById("chat-messages");
   const msgDiv = document.createElement("div");
-  const msgId = "msg-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6);
+  const msgId =
+    "msg-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6);
   msgDiv.id = msgId;
   msgDiv.dataset.messageRole = role;
 
