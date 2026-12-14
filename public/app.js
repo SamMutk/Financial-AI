@@ -3814,102 +3814,359 @@ function resetActiveChatContainer() {
 let landing3DResizeBound = false;
 let landing3DUpdateSize = null;
 
+// Three.js 3D Engines (Option 1: Landing Liquidity Network | Option 4: Sample Dashboard Bar Horizon)
+let landing3DState = null;
+let demo3DState = null;
+let shared3DListenersBound = false;
+
+function prefersReducedMotion() {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+function stopLanding3D() {
+  if (!landing3DState) return;
+  if (landing3DState.rafId) cancelAnimationFrame(landing3DState.rafId);
+  landing3DState.renderer?.dispose();
+  landing3DState = null;
+}
+
+function stopDemo3D() {
+  if (!demo3DState) return;
+  if (demo3DState.rafId) cancelAnimationFrame(demo3DState.rafId);
+  demo3DState.renderer?.dispose();
+  const canvas = document.getElementById("demo-3d-canvas");
+  if (canvas) canvas.classList.add("hidden");
+  demo3DState = null;
+}
+
+function bindShared3DListeners() {
+  if (shared3DListenersBound) return;
+  shared3DListenersBound = true;
+
+  window.addEventListener("resize", () => {
+    if (landing3DState?.resize) landing3DState.resize();
+    if (demo3DState?.resize) demo3DState.resize();
+  });
+
+  window.addEventListener("pointermove", (event) => {
+    const nx = (event.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+    const ny = -((event.clientY / Math.max(1, window.innerHeight)) * 2 - 1);
+    if (landing3DState) {
+      landing3DState.pointer.x = nx;
+      landing3DState.pointer.y = ny;
+    }
+    if (demo3DState) {
+      demo3DState.pointer.x = nx;
+      demo3DState.pointer.y = ny;
+    }
+  });
+}
+
 function initLanding3D() {
+  stopLanding3D();
   const canvas = document.getElementById("landing-3d-canvas");
   if (!canvas || typeof THREE === "undefined") return;
 
   const parent = canvas.parentElement;
   if (!parent) return;
 
+  bindShared3DListeners();
   const width = parent.clientWidth || window.innerWidth;
   const height = parent.clientHeight || 500;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(75, width / height, 0.1, 1000);
+  const camera = new THREE.PerspectiveCamera(60, width / height, 0.1, 1000);
+  camera.position.set(0, 0.6, 17);
+
   const renderer = new THREE.WebGLRenderer({
-    canvas: canvas,
+    canvas,
     alpha: true,
     antialias: true,
   });
-
   renderer.setSize(width, height);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
-  // 1. Central Financial Growth Pillar (Emerald Core)
-  const pillarGeo = new THREE.CylinderGeometry(2, 3, 8, 16);
-  const pillarMat = new THREE.MeshBasicMaterial({
-    color: 0x10b981,
-    wireframe: true,
-    transparent: true,
-    opacity: 0.4,
-  });
-  const pillar = new THREE.Mesh(pillarGeo, pillarMat);
-  scene.add(pillar);
+  const networkGroup = new THREE.Group();
+  scene.add(networkGroup);
 
-  // 2. Security & Wealth Shield (Outer Ring)
-  const shieldGeo = new THREE.TorusGeometry(7, 0.25, 16, 100);
-  const shieldMat = new THREE.MeshBasicMaterial({
-    color: 0x6366f1,
-    wireframe: true,
+  // Pool & liquidity nodes arranged around a clear center for hero headline legibility
+  const nodeSpecs = [
+    { pos: [-7.2, 3.2, -1.5], color: 0x10b981, radius: 0.42 }, // M-Pesa
+    { pos: [7.4, 2.8, -1.2], color: 0x6366f1, radius: 0.44 },  // Bank
+    { pos: [-6.8, -3.4, 0.8], color: 0xf59e0b, radius: 0.36 }, // Cash pool
+    { pos: [6.6, -3.1, 0.5], color: 0x38bdf8, radius: 0.36 },  // Forecast node
+    { pos: [-9.5, -0.3, -3.0], color: 0x818cf8, radius: 0.25 },
+    { pos: [9.3, -0.4, -2.8], color: 0x34d399, radius: 0.25 },
+    { pos: [-3.8, 5.2, -3.5], color: 0x6366f1, radius: 0.22 },
+    { pos: [4.1, 5.0, -3.5], color: 0x10b981, radius: 0.22 },
+    { pos: [-4.2, -5.2, -2.5], color: 0x38bdf8, radius: 0.22 },
+    { pos: [4.0, -5.1, -2.5], color: 0xf59e0b, radius: 0.22 },
+  ];
+
+  const nodes = nodeSpecs.map((spec, idx) => {
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(spec.radius, 20, 20),
+      new THREE.MeshBasicMaterial({
+        color: spec.color,
+        transparent: true,
+        opacity: 0.85,
+      }),
+    );
+    mesh.position.set(...spec.pos);
+    networkGroup.add(mesh);
+
+    const halo = new THREE.Mesh(
+      new THREE.RingGeometry(spec.radius * 1.35, spec.radius * 1.62, 28),
+      new THREE.MeshBasicMaterial({
+        color: spec.color,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.35,
+      }),
+    );
+    halo.position.copy(mesh.position);
+    networkGroup.add(halo);
+
+    return {
+      mesh,
+      halo,
+      basePos: new THREE.Vector3(...spec.pos),
+      phase: idx * 0.85,
+    };
+  });
+
+  const links = [
+    [0, 1, 0x10b981],
+    [0, 2, 0x10b981],
+    [1, 3, 0x6366f1],
+    [2, 3, 0x38bdf8],
+    [0, 4, 0x818cf8],
+    [1, 5, 0x34d399],
+    [0, 6, 0x6366f1],
+    [1, 7, 0x10b981],
+    [2, 8, 0x38bdf8],
+    [3, 9, 0xf59e0b],
+  ];
+
+  const curves = [];
+  for (const [aIdx, bIdx, colorHex] of links) {
+    const start = nodes[aIdx].basePos;
+    const end = nodes[bIdx].basePos;
+    const mid = start
+      .clone()
+      .add(end)
+      .multiplyScalar(0.5)
+      .add(new THREE.Vector3(0, 0.9, -1.8));
+    const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
+    const points = curve.getPoints(36);
+    const lineGeo = new THREE.BufferGeometry().setFromPoints(points);
+    const lineMat = new THREE.LineBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 0.28,
+    });
+    networkGroup.add(new THREE.Line(lineGeo, lineMat));
+    curves.push({ curve, colorHex });
+  }
+
+  // Luminous pulses traveling along liquidity streams
+  const pulseCount = curves.length * 2;
+  const pulsePositions = new Float32Array(pulseCount * 3);
+  const pulseGeo = new THREE.BufferGeometry();
+  pulseGeo.setAttribute(
+    "position",
+    new THREE.BufferAttribute(pulsePositions, 3),
+  );
+  const pulseMat = new THREE.PointsMaterial({
+    size: 0.28,
+    color: 0xa7f3d0,
+    transparent: true,
+    opacity: 0.85,
+  });
+  const pulses = new THREE.Points(pulseGeo, pulseMat);
+  networkGroup.add(pulses);
+
+  // Subtle ambient dust motes
+  const moteCount = 70;
+  const motePositions = new Float32Array(moteCount * 3);
+  for (let i = 0; i < moteCount * 3; i += 3) {
+    motePositions[i] = (Math.random() - 0.5) * 26;
+    motePositions[i + 1] = (Math.random() - 0.5) * 16;
+    motePositions[i + 2] = (Math.random() - 0.5) * 14 - 2;
+  }
+  const moteGeo = new THREE.BufferGeometry();
+  moteGeo.setAttribute(
+    "position",
+    new THREE.BufferAttribute(motePositions, 3),
+  );
+  const moteMat = new THREE.PointsMaterial({
+    size: 0.14,
+    color: 0x818cf8,
     transparent: true,
     opacity: 0.45,
   });
-  const shield = new THREE.Mesh(shieldGeo, shieldMat);
-  shield.rotation.x = Math.PI / 3;
-  scene.add(shield);
+  networkGroup.add(new THREE.Points(moteGeo, moteMat));
 
-  // 3. Floating Currency & Data Nodes (Amber & Indigo Particles)
-  const count = 100;
-  const positions = new Float32Array(count * 3);
-  for (let i = 0; i < count * 3; i += 3) {
-    positions[i] = (Math.random() - 0.5) * 25;
-    positions[i + 1] = (Math.random() - 0.5) * 25;
-    positions[i + 2] = (Math.random() - 0.5) * 25;
-  }
-  const particlesGeo = new THREE.BufferGeometry();
-  particlesGeo.setAttribute(
-    "position",
-    new THREE.BufferAttribute(positions, 3),
-  );
-
-  const particlesMat = new THREE.PointsMaterial({
-    size: 0.3,
-    color: 0xf59e0b,
-    transparent: true,
-    opacity: 0.7,
-  });
-  const particleSystem = new THREE.Points(particlesGeo, particlesMat);
-  scene.add(particleSystem);
-
-  camera.position.z = 16;
-
-  landing3DUpdateSize = () => {
-    const nextW = parent.clientWidth || window.innerWidth;
-    const nextH = parent.clientHeight || 500;
-    camera.aspect = nextW / nextH;
-    camera.updateProjectionMatrix();
-    renderer.setSize(nextW, nextH);
+  landing3DState = {
+    rafId: null,
+    renderer,
+    pointer: { x: 0, y: 0 },
+    resize: () => {
+      const nextW = parent.clientWidth || window.innerWidth;
+      const nextH = parent.clientHeight || 500;
+      camera.aspect = nextW / nextH;
+      camera.updateProjectionMatrix();
+      renderer.setSize(nextW, nextH);
+    },
   };
 
-  if (!landing3DResizeBound) {
-    landing3DResizeBound = true;
-    window.addEventListener("resize", () => {
-      if (landing3DUpdateSize) landing3DUpdateSize();
+  const reduced = prefersReducedMotion();
+  let t = 0;
+
+  function renderFrame() {
+    t += reduced ? 0 : 0.012;
+
+    nodes.forEach((node) => {
+      const offsetY = reduced ? 0 : Math.sin(t * 1.4 + node.phase) * 0.22;
+      const offsetX = reduced ? 0 : Math.cos(t * 1.1 + node.phase) * 0.14;
+      node.mesh.position.set(
+        node.basePos.x + offsetX,
+        node.basePos.y + offsetY,
+        node.basePos.z,
+      );
+      node.halo.position.copy(node.mesh.position);
+      node.halo.rotation.z = t * 0.6 + node.phase;
     });
-  }
 
-  // Gentle Animation Loop portraying steady financial tracking
-  function animate() {
-    requestAnimationFrame(animate);
+    const attr = pulseGeo.getAttribute("position");
+    for (let i = 0; i < pulseCount; i += 1) {
+      const curve = curves[i % curves.length].curve;
+      const streamOffset = i < curves.length ? 0 : 0.5;
+      const u = reduced
+        ? streamOffset
+        : (t * 0.16 + streamOffset + (i % 4) * 0.08) % 1;
+      const pt = curve.getPoint(u);
+      attr.setXYZ(i, pt.x, pt.y, pt.z);
+    }
+    attr.needsUpdate = true;
 
-    pillar.rotation.y += 0.005;
-    shield.rotation.z += 0.003;
-    particleSystem.rotation.y += 0.0015;
+    const targetRotY = reduced ? 0 : landing3DState.pointer.x * 0.14;
+    const targetRotX = reduced ? 0 : -landing3DState.pointer.y * 0.09;
+    networkGroup.rotation.y += (targetRotY - networkGroup.rotation.y) * 0.06;
+    networkGroup.rotation.x += (targetRotX - networkGroup.rotation.x) * 0.06;
 
     renderer.render(scene, camera);
+    if (!reduced && landing3DState) {
+      landing3DState.rafId = requestAnimationFrame(renderFrame);
+    }
   }
 
-  animate();
+  renderFrame();
+}
+
+function initDemo3D() {
+  stopDemo3D();
+  const canvas = document.getElementById("demo-3d-canvas");
+  if (!canvas || typeof THREE === "undefined") return;
+
+  canvas.classList.remove("hidden");
+  bindShared3DListeners();
+
+  const width = canvas.clientWidth || window.innerWidth;
+  const height = canvas.clientHeight || Math.max(400, window.innerHeight - 64);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(50, width / height, 0.1, 1000);
+  camera.position.set(0, 5.2, 16);
+  camera.lookAt(0, 0.5, 0);
+
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    alpha: true,
+    antialias: true,
+  });
+  renderer.setSize(width, height);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+  const horizonGroup = new THREE.Group();
+  scene.add(horizonGroup);
+
+  const cols = 14;
+  const rows = 4;
+  const bars = [];
+  const barGeo = new THREE.BoxGeometry(0.62, 1, 0.62);
+
+  for (let r = 0; r < rows; r += 1) {
+    for (let c = 0; c < cols; c += 1) {
+      const ratio = c / (cols - 1);
+      const isPositiveZone = ratio >= 0.45;
+      const mat = new THREE.MeshBasicMaterial({
+        color: isPositiveZone ? 0x10b981 : 0x6366f1,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.22,
+      });
+      const mesh = new THREE.Mesh(barGeo, mat);
+      const x = (c - (cols - 1) / 2) * 1.35;
+      const z = (r - (rows - 1) / 2) * 1.9 - 1.5;
+      const baseHeight = 0.7 + ((c * 3 + r * 5) % 7) * 0.28;
+      mesh.position.set(x, baseHeight / 2 - 2.2, z);
+      mesh.scale.y = baseHeight;
+      horizonGroup.add(mesh);
+      bars.push({
+        mesh,
+        x,
+        z,
+        baseHeight,
+        phase: c * 0.45 + r * 0.7,
+      });
+    }
+  }
+
+  demo3DState = {
+    rafId: null,
+    renderer,
+    pointer: { x: 0, y: 0 },
+    resize: () => {
+      const nextW = canvas.clientWidth || window.innerWidth;
+      const nextH =
+        canvas.clientHeight || Math.max(400, window.innerHeight - 64);
+      camera.aspect = nextW / nextH;
+      camera.updateProjectionMatrix();
+      renderer.setSize(nextW, nextH);
+    },
+  };
+
+  const reduced = prefersReducedMotion();
+  let t = 0;
+
+  function renderDemoFrame() {
+    t += reduced ? 0 : 0.018;
+
+    bars.forEach((bar) => {
+      const wave = reduced
+        ? 0
+        : Math.sin(t + bar.phase) * 0.35 +
+          Math.cos(t * 0.7 + bar.x * 0.35) * 0.2;
+      const h = Math.max(0.35, bar.baseHeight + wave);
+      bar.mesh.scale.y = h;
+      bar.mesh.position.y = h / 2 - 2.4;
+    });
+
+    const targetRotY = reduced ? 0 : demo3DState.pointer.x * 0.12;
+    horizonGroup.rotation.y += (targetRotY - horizonGroup.rotation.y) * 0.05;
+
+    renderer.render(scene, camera);
+    if (!reduced && demo3DState) {
+      demo3DState.rafId = requestAnimationFrame(renderDemoFrame);
+    }
+  }
+
+  renderDemoFrame();
 }
 
 function escapeHtml(value) {
