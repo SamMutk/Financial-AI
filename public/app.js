@@ -439,11 +439,15 @@ function showView(view) {
   document.getElementById("view-dashboard").classList.add("hidden");
 
   if (view === "dashboard") {
+    stopLanding3D();
     document.getElementById("view-dashboard").classList.remove("hidden");
     loadDashboardData();
   } else if (view === "onboarding") {
+    stopLanding3D();
+    stopDemo3D();
     document.getElementById("view-onboarding").classList.remove("hidden");
   } else {
+    stopDemo3D();
     document.getElementById("view-landing").classList.remove("hidden");
     setTimeout(initLanding3D, 100);
   }
@@ -463,7 +467,22 @@ function showAuthModal(mode) {
   } else {
     document.getElementById("field-name").classList.add("hidden");
   }
+  const switchPrompt = document.getElementById("auth-switch-prompt");
+  const switchBtn = document.getElementById("auth-switch-btn");
+  if (switchPrompt && switchBtn) {
+    if (mode === "login") {
+      switchPrompt.textContent = "Don't have an account?";
+      switchBtn.textContent = "Create an account";
+    } else {
+      switchPrompt.textContent = "Already have an account?";
+      switchBtn.textContent = "Log in";
+    }
+  }
   document.getElementById("modal-auth").classList.remove("hidden");
+}
+
+function toggleAuthMode() {
+  showAuthModal(authMode === "login" ? "register" : "login");
 }
 
 function closeAuthModal() {
@@ -604,6 +623,7 @@ function logout() {
   authToken = false;
   clearPrivateClientState();
   demoMode = false;
+  stopDemo3D();
   document.getElementById("dashboard-demo-banner")?.classList.add("hidden");
   document.getElementById("auth-nav-buttons").classList.remove("hidden");
   document.getElementById("user-nav-profile").classList.add("hidden");
@@ -616,9 +636,11 @@ function startDemoMode() {
   document.getElementById("auth-nav-buttons").classList.remove("hidden");
   document.getElementById("user-nav-profile").classList.add("hidden");
   showView("dashboard");
+  setTimeout(initDemo3D, 80);
 }
 
 function exitDemoMode() {
+  stopDemo3D();
   showAuthModal("register");
 }
 
